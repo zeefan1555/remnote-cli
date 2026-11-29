@@ -18,10 +18,8 @@ offline. It is not native rollback acceptance and does not patch the SDK.
 ## Decision
 
 Supersede only the native begin/end transaction mechanism in ADR 0001. Do not
-open native transactions over the bridge. Reject remaining transaction-dependent
-commands (metadata-only `rem update`, `rem children replace`, and `rem property set`)
-before their callback or any mutation runs. Do not execute those callbacks
-non-atomically.
+open native transactions over the bridge. Remove transaction-dependent high-level commands.
+Content-only rem update uses the verified single-setter path described below.
 In particular, destructive replacement must not become a partially committed
 operation merely to restore connectivity.
 

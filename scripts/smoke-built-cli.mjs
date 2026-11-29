@@ -82,6 +82,46 @@ try {
   )
     throw new Error('Built CLI contract is missing card create or still exposes task plans');
 
+  for (const path of ['rem assert', 'rem children replace', 'rem property set']) {
+    if (contract.data.commands.some((command) => command.path === path))
+      throw new Error('Built CLI retained removed command: ' + path);
+    try {
+      await run(['schema', path]);
+      throw new Error('Built CLI discovered removed command: ' + path);
+    } catch (error) {
+      if (error.code !== 2 || envelope(error.stderr).error.subtype !== 'unknown_command_schema')
+        throw error;
+    }
+  }
+  for (const path of ['rem delete', 'card delete', 'tag delete']) {
+    const schema = envelope((await run(['schema', path])).stdout).data;
+    if (
+      schema.destructiveAuthorization !== 'exact-target' ||
+      'allowDestructive' in schema.input.properties
+    )
+      throw new Error('Built CLI advertised a flag for exact deletion: ' + path);
+  }
+  const update = envelope((await run(['schema', 'rem update'])).stdout).data;
+  if (!['content', 'expectedTextHash'].every((name) => update.input.required.includes(name)))
+    throw new Error('Built CLI lost mandatory content guards');
+  if (['title', 'addAliases', 'removeAliases'].some((name) => name in update.input.properties))
+    throw new Error('Built CLI retained metadata update options');
+  const cardUpdate = envelope((await run(['schema', 'card update'])).stdout).data;
+  if (cardUpdate.input.constraints[0]?.type !== 'exactly-one-of')
+    throw new Error('Built CLI lost card update constraints');
+  const tagKind = envelope((await run(['schema', 'tag create'])).stdout).data.input.properties.kind
+    .enum;
+  if (JSON.stringify(tagKind) !== JSON.stringify(['concept', 'folder']))
+    throw new Error('Built CLI lost Tag enum choices');
+  const inspectHelp = (await run(['rem', 'inspect', '--help'])).stdout;
+  if (!inspectHelp.includes('textHash') || /--expect|--strict/.test(inspectHelp))
+    throw new Error('Built CLI inspect fields or options are stale');
+  const rootTree = envelope((await run(['schema', '--tree'])).stdout).data.tree;
+  if (rootTree.some((row) => row.name === 'sdk'))
+    throw new Error('Built CLI default tree includes raw SDK');
+  const sdkTree = envelope((await run(['schema', 'sdk', '--tree'])).stdout).data.tree;
+  if (!sdkTree.some((row) => row.name === 'rem'))
+    throw new Error('Built CLI explicit SDK tree is empty');
   const doctor = envelope(
     (
       await run(['doctor', '--offline'], {

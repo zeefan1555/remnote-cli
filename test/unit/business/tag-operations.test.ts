@@ -49,7 +49,11 @@ describe('RemAdapter tag operations', () => {
       expectedTitle: 'Node.js CLI',
     });
 
-    expect(result).toEqual({ remIds: created.remIds, titles: ['Node.js 命令行'] });
+    expect(result).toMatchObject({
+      status: 'verified',
+      remIds: created.remIds,
+      titles: ['Node.js 命令行'],
+    });
     const updated = await plugin.rem.findOne(created.remIds[0]);
     expect(updated?.type).toBe(RemType.CONCEPT);
   });

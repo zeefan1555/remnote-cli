@@ -1,5 +1,5 @@
 import { emit } from '../output/runtime.js';
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import { createCommandClient } from '../client/command-client.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { resolveOptionalInlineOrFileContent } from './content-input.js';
@@ -116,158 +116,6 @@ export function registerInsertChildrenCommand(
     });
 }
 
-export function registerReplaceChildrenCommand(
-  program: Command,
-  catalog: CommandCatalog,
-  parent: Command
-): void {
-  const subprogram = catalog.action(parent, 'replace <parent-rem-id>', {
-    description: 'Replace direct children; newly created non-leaf Rems are collapsed automatically',
-    risk: 'destructive',
-    bridge: 'required',
-  });
-  const validate = (val: string) => validateNotFlag(val, subprogram);
-
-  subprogram
-    .option(
-      '--content <text>',
-      'Replacement content (use [[id:<remId>]] for exact references)',
-      validate
-    )
-    .option(
-      '--content-file <path>',
-      'Read replacement content from UTF-8 file ("-" for stdin; empty file clears children)',
-      validate
-    )
-    .action(async (parentRemId: string, opts) => {
-      const globalOpts = program.opts();
-      const format: OutputFormat = globalOpts.text ? 'text' : 'json';
-      const client = createCommandClient(program);
-
-      try {
-        const content = await resolveRequiredContent({
-          content: opts.content as string | undefined,
-          contentFile: opts.contentFile as string | undefined,
-        });
-
-        const result = await client.execute('replace_children', { parentRemId, content });
-        emit(
-          program,
-          formatResult(result, format, (data) =>
-            formatRemResult(data, `Replaced children under ${parentRemId}`)
-          )
-        );
-      } finally {
-        await client.close();
-      }
-    });
-}
-
-export function registerUpdateTagsCommand(
-  program: Command,
-  catalog: CommandCatalog,
-  parent: Command
-): void {
-  const subprogram = catalog.action(parent, 'update <rem-id>', {
-    description: 'Add or remove tags by exact tag Rem ID',
-    risk: 'destructive',
-    bridge: 'required',
-  });
-
-  subprogram
-    .option('--add-tag-ids <tag-rem-ids...>', 'Exact tag Rem IDs to add')
-    .option('--remove-tag-ids <tag-rem-ids...>', 'Exact tag Rem IDs to remove')
-    .action(async (remId: string, opts) => {
-      const globalOpts = program.opts();
-      const format: OutputFormat = globalOpts.text ? 'text' : 'json';
-      const client = createCommandClient(program);
-
-      try {
-        const payload: Record<string, unknown> = { remId };
-        if (opts.addTagIds?.length) payload.addTagRemIds = opts.addTagIds;
-        if (opts.removeTagIds?.length) payload.removeTagRemIds = opts.removeTagIds;
-
-        const result = await client.execute('update_tags', payload);
-        emit(
-          program,
-          formatResult(result, format, (data) => formatRemResult(data, `Updated tags on ${remId}`))
-        );
-      } finally {
-        await client.close();
-      }
-    });
-}
-
-export function registerSetPropertyCommand(
-  program: Command,
-  catalog: CommandCatalog,
-  parent: Command
-): void {
-  const subprogram = catalog.action(parent, 'set <rem-id>', {
-    description: 'Set or clear a tag/table property value by exact IDs',
-    risk: 'write',
-    bridge: 'required',
-  });
-  const validate = (val: string) => validateNotFlag(val, subprogram);
-
-  subprogram
-    .requiredOption('--tag-id <id>', 'Exact tag/table Rem ID that owns the property', validate)
-    .requiredOption('--property-id <id>', 'Exact property Rem ID under the tag/table Rem', validate)
-    .option(
-      '--value <text>',
-      'Set a plain text or markdown property value; use [[id:<remId>]] for exact references',
-      validate
-    )
-    .option(
-      '--rem-reference-id <id>',
-      'Set a Rem reference value; use select-option Rem IDs here too',
-      validate
-    )
-    .option('--clear', 'Clear the property value')
-    .action(async (remId: string, opts) => {
-      const globalOpts = program.opts();
-      const format: OutputFormat = globalOpts.text ? 'text' : 'json';
-      const client = createCommandClient(program);
-
-      try {
-        const selectedValueOptions = [
-          opts.value !== undefined,
-          opts.remReferenceId !== undefined,
-          Boolean(opts.clear),
-        ].filter(Boolean).length;
-
-        if (selectedValueOptions !== 1) {
-          throw new Error('Provide exactly one of --value, --rem-reference-id, or --clear.');
-        }
-
-        const value =
-          opts.value !== undefined
-            ? { kind: 'text', text: opts.value }
-            : opts.remReferenceId !== undefined
-              ? { kind: 'rem_reference', remId: opts.remReferenceId }
-              : { kind: 'clear' };
-
-        const payload: Record<string, unknown> = {
-          remId,
-          tagRemId: opts.tagId,
-          propertyRemId: opts.propertyId,
-          value,
-        };
-
-        const result = await client.execute('set_property', payload);
-        emit(
-          program,
-          formatResult(result, format, (data) => {
-            const r = data as Record<string, unknown>;
-            return `Set property: ${r.propertyRemId ?? opts.propertyId} on ${r.remId ?? remId} (${r.valueKind ?? 'unknown'})`;
-          })
-        );
-      } finally {
-        await client.close();
-      }
-    });
-}
-
 export function registerMoveNoteCommand(
   program: Command,
   catalog: CommandCatalog,
@@ -282,7 +130,14 @@ export function registerMoveNoteCommand(
 
   subprogram
     .requiredOption('--new-parent-rem-id <id>', 'New parent Rem ID', validate)
-    .option('--position <position>', 'Move position: first, last, before, or after', validate)
+    .addOption(
+      new Option('--position <position>', 'Move position').choices([
+        'first',
+        'last',
+        'before',
+        'after',
+      ])
+    )
     .option('--sibling-rem-id <id>', 'Sibling Rem ID for before/after positions', validate)
     .option('--apply', 'Perform the move. Without this flag, the command runs as dry-run.')
     .option(
@@ -326,6 +181,42 @@ export function registerMoveNoteCommand(
     });
 }
 
+export function registerUpdateTagsCommand(
+  program: Command,
+  catalog: CommandCatalog,
+  parent: Command
+): void {
+  const subprogram = catalog.action(parent, 'update <rem-id>', {
+    description: 'Add or remove tags by exact tag Rem ID',
+    constraints: [{ type: 'at-least-one-of', groups: [['addTagIds'], ['removeTagIds']] }],
+    risk: 'destructive',
+    bridge: 'required',
+  });
+
+  subprogram
+    .option('--add-tag-ids <tag-rem-ids...>', 'Exact tag Rem IDs to add')
+    .option('--remove-tag-ids <tag-rem-ids...>', 'Exact tag Rem IDs to remove')
+    .action(async (remId: string, opts) => {
+      const globalOpts = program.opts();
+      const format: OutputFormat = globalOpts.text ? 'text' : 'json';
+      const client = createCommandClient(program);
+
+      try {
+        const payload: Record<string, unknown> = { remId };
+        if (opts.addTagIds?.length) payload.addTagRemIds = opts.addTagIds;
+        if (opts.removeTagIds?.length) payload.removeTagRemIds = opts.removeTagIds;
+
+        const result = await client.execute('update_tags', payload);
+        emit(
+          program,
+          formatResult(result, format, (data) => formatRemResult(data, `Updated tags on ${remId}`))
+        );
+      } finally {
+        await client.close();
+      }
+    });
+}
+
 export function registerDeleteCommand(
   program: Command,
   catalog: CommandCatalog,
@@ -334,6 +225,7 @@ export function registerDeleteCommand(
   const subprogram = catalog.action(parent, 'delete <rem-id>', {
     description: 'Delete one exact Rem and all of its descendants',
     risk: 'destructive',
+    destructiveAuthorization: 'exact-target',
     bridge: 'required',
   });
   const validate = (value: string) => validateNotFlag(value, subprogram);

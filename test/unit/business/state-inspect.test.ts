@@ -116,6 +116,25 @@ describe('command read session', () => {
 });
 
 describe('generic inspect', () => {
+  it('returns raw text hashes for roots and descendants in default and summary reads', async () => {
+    const { make, plugin } = fixture();
+    const root = make('root', ['Question']);
+    const child = make('child', ['Answer'], 'root');
+    const result = await inspectState(plugin as never, { remIds: ['root'], descendants: 1 });
+    expect(result.rems.map((rem) => rem.textHash)).toEqual([
+      await contentHash(root.text),
+      await contentHash(child.text),
+    ]);
+    const summary = await inspectState(plugin as never, { remIds: ['root'], summary: true });
+    expect(summary.rems[0]).toHaveProperty('textHash', await contentHash(root.text));
+    expect(summary.rems[0]).not.toHaveProperty('text');
+    const onlyHash = await inspectState(plugin as never, {
+      remIds: ['root'],
+      fields: ['textHash'],
+    });
+    expect(onlyHash.rems[0]).toEqual({ id: 'root', textHash: await contentHash(root.text) });
+  });
+
   it('reads explicit native flags and complete raw card facts in one bounded batch', async () => {
     const { make, plugin } = fixture();
     const rem = make('card-rem');

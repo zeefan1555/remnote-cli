@@ -30,8 +30,18 @@ remnote-cli schema sdk.rem --tree
 The result includes usage, an object-shaped CLI input schema, required fields,
 global options, output streams and the command risk policy.
 
+Input constraints use `exactly-one-of` or `at-least-one-of` with groups of
+property names. Every property in a selected group is required. The command
+registration supplies these constraints and validates them before execution.
+Commander enum choices appear in each property as `enum`.
+
+Destructive actions declare `destructiveAuthorization`. The default `flag`
+mode exposes `--allow-destructive`. Exact-target Rem, card, and Tag deletion
+use `exact-target`, require no authorization flag, and retain destructive risk.
+
 Dots and spaces are equivalent. `--tree` renders the command hierarchy beneath
-the selected group.
+the selected group. The default tree omits raw SDK commands. Use
+`schema sdk --tree` for that subtree.
 
 ## Completion candidates
 

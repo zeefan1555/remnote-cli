@@ -7,16 +7,14 @@ import { registerCardCommands } from './commands/card.js';
 import { registerListChildrenCommand, registerSearchCommand } from './commands/search.js';
 import { registerTagCommands } from './commands/tag.js';
 import { registerReadCommand } from './commands/read.js';
-import { registerAssertCommand, registerInspectCommand } from './commands/state.js';
+import { registerInspectCommand } from './commands/state.js';
 import { registerPowerupCommand } from './commands/powerup.js';
 import { registerUpdateCommand } from './commands/update.js';
 import {
   registerInsertChildrenCommand,
   registerMoveNoteCommand,
   registerDeleteCommand,
-  registerReplaceChildrenCommand,
   registerSetDocumentStatusCommand,
-  registerSetPropertyCommand,
   registerUpdateTagsCommand,
 } from './commands/write-actions.js';
 import { registerJournalCommand } from './commands/journal.js';
@@ -64,13 +62,10 @@ export function createProgram(
     description: 'Inspect and modify RemNote Rems',
   });
   const children = catalog.group(rem, 'children', {
-    description: 'Read or replace direct children',
+    description: 'Read or insert direct children',
   });
   const tags = catalog.group(rem, 'tags', {
     description: 'Update exact tag associations on a Rem',
-  });
-  const property = catalog.group(rem, 'property', {
-    description: 'Set or clear tag and table properties',
   });
   const document = catalog.group(rem, 'document', {
     description: 'Change document status',
@@ -98,7 +93,6 @@ export function createProgram(
   registerListChildrenCommand(program, catalog, children);
   registerReadCommand(program, catalog, rem);
   registerInspectCommand(program, catalog, rem);
-  registerAssertCommand(program, catalog, rem);
   registerPowerupCommand(program, catalog, rem);
   registerCompositeCommands(program, catalog, rem);
   registerOutlineCommand(program, catalog, rem);
@@ -109,9 +103,7 @@ export function createProgram(
   registerMoveNoteCommand(program, catalog, rem);
   registerDeleteCommand(program, catalog, rem);
   registerSetDocumentStatusCommand(program, catalog, document);
-  registerReplaceChildrenCommand(program, catalog, children);
   registerUpdateTagsCommand(program, catalog, tags);
-  registerSetPropertyCommand(program, catalog, property);
   registerJournalCommand(program, catalog, journal);
   registerReadTableCommand(program, catalog, table);
   registerBatchCommand(program, catalog, version);

@@ -15,8 +15,7 @@ knowledge base. See [configuration](configuration.md) for permissions and state 
 
 ### Native Transaction Restriction
 
-SDK 0.0.46 cannot safely abort a native transaction. Metadata-only `rem update`, `rem children
-replace`, and `rem property set` fail before mutation. Native TODO status changes
+SDK 0.0.46 cannot safely abort a native transaction. Native TODO status changes
 use their single SDK setter and exact readback, without an outer transaction.
 `rem update --content` and `card update` also use one text setter and exact
 readback without an outer transaction. These content updates are not atomic.
@@ -211,13 +210,22 @@ the returned recovery key and known Rem ID instead of retrying blindly.
 
 ## tag update
 
-Rename one exact Tag Rem without replacing its children or identity.
+Change one exact Tag title, parent, or kind without replacing children or identity.
 
 ```bash
 remnote-cli tag update <tag-id> --title <text> [--expected-title <text>]
 ```
 
-The update uses the normal Rem metadata path and preserves the native Rem ID.
+Exactly one of --title, --parent-id, and --kind is required per call. The target
+must be a Tag. Each update preserves its native ID and child subtree, reads back
+the changed property, and verifies the other properties. --expected-title is an
+optional stale-target guard. A failed readback is an unknown outcome.
+
+```bash
+remnote-cli tag update TAG_ID --parent-id PARENT_ID
+remnote-cli tag update TAG_ID --kind folder
+remnote-cli tag update TAG_ID --kind concept
+```
 
 ## tag delete
 
@@ -393,7 +401,8 @@ Use `--result-mode tagged` to return directly tagged Rems instead of the default
 Use `--cursor <cursor>` to continue a previous tag query page. SDK calls use a fixed
 15-second default deadline; the former `--timeout-ms` transport option is not accepted.
 
-`--tag-id` and `--rem-id` are exact selectors and are mutually exclusive. Tag names, `#name` inputs, and aliases are not accepted; exact IDs avoid
+`--tag-id` and `--rem-id` are exact selectors and are mutually exclusive. In Rem mode, --view and --kb-id are the relevant options. Explicit Tag search and
+pagination options are rejected. Tag names, `#name` inputs, and aliases are not accepted; exact IDs avoid
 ambiguity from duplicate names, renamed tags, and aliases.
 
 Examples:
@@ -453,7 +462,7 @@ with `findMany`; descendants, tags, and ancestors use further batches in that sa
 
 ```bash
 remnote-cli rem inspect <rem-id...> [options]
-remnote-cli rem inspect --from-file ids.txt --descendants 1 --expect rules.json --strict
+remnote-cli rem inspect --from-file ids.txt --descendants 1
 ```
 
 | Option | Default | Description |
@@ -462,10 +471,8 @@ remnote-cli rem inspect --from-file ids.txt --descendants 1 --expect rules.json 
 | `--descendants <n>` | `0` | Include descendants to this depth (0-20, at most 1000 Rems) |
 | `--fields <list>` | all | Comma-separated fields to fetch and return |
 | `--summary` | off | Omit `text`, `backText`, and markdown unless `--fields` is set |
-| `--expect <path\|->` | none | Evaluate a rules file against this result |
-| `--strict` | off | Exit 1 when a rule fails or the read is incomplete |
 
-`id` is always returned. Field names: `type`, `text`, `backText`, `elements`, `markdown`,
+`id` is always returned. Field names: `type`, `text`, `textHash`, `backText`, `elements`, `markdown`,
 `isCardItem`, `hasCardStructure`, `practiceDirection`, `enablePractice`, `cards`, `tags`,
 `parent`, `children`, `aliases`, `sources`, `portal`, `rawCards`, `isDocument`, `isFolder`,
 `isTable`, `isProperty`, `isPowerup`, `isPowerupSlot`, `isPowerupProperty`,
@@ -485,7 +492,8 @@ repetition history, so a due-date-only change does not change it.
 `rawCards[]` has `id`, `remId`, `type`, `createdAt`, `repetitionHistory`,
 `nextRepetitionTime`, `lastRepetitionTime`, and `timesWrongInRow`. Unavailable facts
 are `null`. Request `--fields cards,rawCards` to read the same review facts protected
-by content updates. `cards[].hash` is not a Rem text hash.
+by content updates. `cards[].hash` is not a Rem text hash. `textHash` is the hash of raw rich text
+and is returned by default, including in `card query` for questions and descendants.
 
 `portal` is present for a portal Rem or a Rem carrying powerup `sp`. `query` is slot `q`
 and `filter` is slot `f` (search-portal queries and table filters). A recognized
@@ -494,48 +502,7 @@ and kept in `portalTypeRaw`; that is not a read error. Other Rems have `portal: 
 When `complete` is false, top-level `errors` lists the reason, including each Rem field
 error as `{id, field, message}`.
 
-Rule failures are included as `assertions` and do not change the exit code unless `--strict`.
-Usage and connection errors still exit 1. See [state verification](state-verification.md).
-
-## rem assert
-
-Evaluate the same generic rules against a live inspect or a saved inspect file.
-
-```bash
-remnote-cli rem assert --file rules.json --strict
-remnote-cli rem assert --file rules.json --against inspect.json
-```
-
-| Option | Description |
-| --- | --- |
-| `--file <path\|->` | Rules JSON, `schemaVersion` 1 |
-| `--against <path>` | Saved inspect JSON. Skips the bridge |
-| `--strict` | Exit 1 when a rule fails or a live read is incomplete |
-
-A live file includes `remIds` and may include `descendants`, `fields`, and `summary`.
-`--against` does not need `remIds`. The rule language has no domain-specific kinds:
-
-| Op | Meaning |
-| --- | --- |
-| `equals` | Deep-equal the selected value to `expect` |
-| `contains` | Substring, or an array element deep-equal to `expect` |
-| `startsWith` | String prefix |
-| `regex` | `RegExp` test (search). Invalid patterns are a usage error |
-| `notContains` | Literal substring or element is absent. A missing path fails |
-| `count` | Array length, or a number, equals `expect`. Optional `match` filters objects first |
-| `all` / `any` / `none` | Partial object match on listed keys, or scalar equality. `all` requires a non-empty array |
-| `hashEquals` | Selected string equals a baseline file or `expect` |
-
-Paths use dots. `[0]` is an index. `[field=value]` keeps matching array items.
-`rems[id=REM][0].markdown` selects one Rem. A property after an array maps that property.
-`[*]` visits every element and flattens one nested array, so `rems[*].isCardItem` and
-`rems[*].tags[*].name` do not need a path per index. Child ids are strings;
-`rems[*].isCardItem` checks every loaded Rem, including descendants included in `rems`.
-
-The report is `{ok, complete, errors, rules}`. `complete` and `errors` come from the inspect
-document (`errors` also lists each Rem's field errors). `ok` is false when a rule fails,
-`complete` is false, or `errors` is non-empty. `--strict` exits 1 in that case.
-Each rule result is `{id, status: pass|fail, actual, expected}`.
+Use rem verify scope for verification. See [state verification](state-verification.md).
 
 ## rem powerup get
 
@@ -684,7 +651,7 @@ remnote-cli table read --title "Projects" --properties "Status,Owner" --text
 
 ## rem update
 
-Update note metadata or replace only its own text. Children are preserved.
+Replace only its own text. Children are preserved.
 
 ```bash
 remnote-cli rem update <rem-id> [options]
@@ -692,19 +659,12 @@ remnote-cli rem update <rem-id> [options]
 
 | Option                       | Default | Description                                                  |
 | ---------------------------- | ------- | ------------------------------------------------------------ |
-| `--title <text>`             | none    | Replace title/headline; supports `[[id:<remId>]]`             |
 | `--content <text\|->`        | none    | Replace own text with Markdown/native references; `-` reads UTF-8 stdin |
-| `--expected-text-hash <sha256>` | none | Required with content; SHA-256 of current raw rich text, 64 lowercase hex characters |
-| `--add-aliases <text...>`    | none    | Add real aliases if not already present                       |
-| `--remove-aliases <text...>` | none    | Remove aliases by exact whitespace-normalized, case-sensitive match |
 
-At least one update option is required. Alias additions/removals are idempotent, and the same normalized alias cannot
-be requested in both operations.
+| `--expected-text-hash <sha256>` | required | SHA-256 of current raw rich text, 64 lowercase hex characters |
 
-`--content` cannot be combined with `--title`, `--add-aliases`, or `--remove-aliases`.
-Run separate commands for text and metadata updates. `--expected-text-hash` is valid
-only with `--content`. Obtain the target's `textHash` through `rem context --request`
-with that Rem in `remIds`. Hash the raw rich text, not the rendered title or Markdown.
+Both `--content` and `--expected-text-hash` are required. Obtain `textHash` from `rem inspect`.
+Hash the raw rich text, not the rendered title or Markdown.
 
 Content updates compare that hash before writing, parse Markdown and native
 `[[id:<remId>]]` references as `rem create` does, call the text setter once, and
@@ -724,9 +684,6 @@ Use the dedicated commands below for child content and tag writes.
 Examples:
 
 ```bash
-remnote-cli rem update abc123def --title "Updated Title"
-remnote-cli rem update abc123def --title "See also [[id:<target-rem-id>]]"
-remnote-cli rem update abc123def --add-aliases "Original Title" --remove-aliases "Old Title"
 remnote-cli rem update QUESTION_REM_ID --content "New question" --expected-text-hash CURRENT_RAW_TEXT_HASH
 ```
 
@@ -839,24 +796,6 @@ remnote-cli rem move <rem-id> --new-parent-rem-id <parent-rem-id> --expected-old
 | `--expected-old-parent-rem-id` | none    | Reject stale parent context before moving    |
 | `--ancestor-depth <n>`         | `0`     | Parent Rems to include before/after the move |
 
-## rem children replace
-
-Replace all direct content child Rems under a parent while preserving parent identity, title, aliases, document status,
-tags, and properties. This is destructive for existing content-child Rem IDs and can be blocked by bridge policy.
-
-```bash
-remnote-cli rem children replace <parent-rem-id> --content-file <path> --allow-destructive
-```
-
-| Option                  | Default | Description                                                                      |
-| ----------------------- | ------- | -------------------------------------------------------------------------------- |
-| `--content <text>`      | none    | Replacement content                                                              |
-| `--content-file <path>` | none    | Read replacement content from UTF-8 file (`-` stdin; empty file clears content children) |
-
-Replacement content supports `[[id:<remId>]]` for exact inline references to existing Rems.
-Newly created non-leaf replacement Rems are collapsed automatically in their nearest containing Document, daily note,
-or Portal.
-
 ## rem tags update
 
 Add or remove tags by exact tag Rem ID. Removing tags requires `--allow-destructive`.
@@ -872,33 +811,15 @@ remnote-cli rem tags update <rem-id> --remove-tag-ids <tag-rem-id...> --allow-de
 | `--remove-tag-ids <tag-rem-id...>` | none | Exact Tag Rem IDs to detach |
 | `--allow-destructive` | false | Required when removing associations |
 
+At least one of --add-tag-ids and --remove-tag-ids is required. The command journals
+the current direct tag IDs and expected final set before any mutation. It adds
+then removes the requested associations, reads the target again, and requires
+the exact expected set. The verified receipt includes status, beforeTagIds,
+tagIds, and verification.directTags. A failed setter or readback reports
+unknown_outcome with a recovery key and known IDs. No rollback or replay occurs.
+
 Use exact IDs for production tagging workflows. Name-based tag mutation is intentionally not exposed.
 Adding associations is additive. Removing associations is destructive and requires `--allow-destructive`.
-
-## rem property set
-
-Set or clear a tag/table property value by exact IDs.
-
-```bash
-remnote-cli rem property set <rem-id> --tag-id <tag-rem-id> --property-id <property-rem-id> (--value <text> | --rem-reference-id <id> | --clear)
-```
-
-| Option                    | Default | Description                                           |
-| ------------------------- | ------- | ----------------------------------------------------- |
-| `--tag-id <id>`           | none    | Exact tag/table Rem ID that owns the property         |
-| `--property-id <id>`      | none    | Exact property Rem ID under the tag/table Rem         |
-| `--value <text>`          | none    | Set a plain text or markdown property value           |
-| `--rem-reference-id <id>` | none    | Set a Rem reference value; use select option IDs here |
-| `--clear`                 | false   | Clear the property value                              |
-
-Examples:
-
-```bash
-remnote-cli rem property set abc123def --tag-id tag123 --property-id prop123 --value "People" --text
-remnote-cli rem property set abc123def --tag-id tag123 --property-id prop123 --value "See [[id:<target-rem-id>]]" --text
-remnote-cli rem property set abc123def --tag-id tag123 --property-id prop123 --rem-reference-id option123 --text
-remnote-cli rem property set abc123def --tag-id tag123 --property-id prop123 --clear --text
-```
 
 ## journal append
 

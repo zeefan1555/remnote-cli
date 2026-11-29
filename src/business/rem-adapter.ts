@@ -63,11 +63,11 @@ export interface CreateTagResult {
   kind: TagKind;
 }
 
-export interface UpdateTagParams {
-  remId: string;
-  title: string;
-  expectedTitle?: string;
-}
+export type UpdateTagParams = { remId: string; expectedTitle?: string } & (
+  | { title: string; parentId?: never; kind?: never }
+  | { parentId: string; title?: never; kind?: never }
+  | { kind: TagKind; title?: never; parentId?: never }
+);
 
 export interface DeleteTagParams {
   remId: string;
@@ -153,22 +153,11 @@ export interface MediaLocatorResult extends Omit<RemMediaMetadata, 'source'> {
   localToken: string;
 }
 
-interface UpdateNoteMetadata {
+export interface UpdateNoteParams {
   remId: string;
-  addAliases?: string[];
-  removeAliases?: string[];
+  content: string;
+  expectedTextHash: string;
 }
-
-export type UpdateNoteParams =
-  | {
-      remId: string;
-      content: string;
-      expectedTextHash: string;
-      title?: never;
-      addAliases?: never;
-      removeAliases?: never;
-    }
-  | (UpdateNoteMetadata & { content?: never; expectedTextHash?: never; title?: string });
 
 export interface UpdateAnswerParams {
   remId: string;
@@ -217,32 +206,10 @@ export interface InsertChildrenParams {
   siblingRemId?: string;
 }
 
-export interface ReplaceChildrenParams {
-  parentRemId: string;
-  content: string;
-}
-
 export interface UpdateTagsParams {
   remId: string;
   addTagRemIds?: string[];
   removeTagRemIds?: string[];
-}
-
-export type SetPropertyValue =
-  { kind: 'text'; text: string } | { kind: 'rem_reference'; remId: string } | { kind: 'clear' };
-
-export interface SetPropertyParams {
-  remId: string;
-  tagRemId: string;
-  propertyRemId: string;
-  value: SetPropertyValue;
-}
-
-export interface SetPropertyResult {
-  remId: string;
-  tagRemId: string;
-  propertyRemId: string;
-  valueKind: SetPropertyValue['kind'];
 }
 
 export interface ListChildrenParams {
@@ -2486,18 +2453,14 @@ export class RemAdapter {
     return await this.plugin.richText.rem(remId).value();
   }
 
-  private async runInTransaction<T>(fn: () => Promise<T>, beforeMutation?: () => void): Promise<T> {
-    this.assertWriteEnabled(beforeMutation);
-    return await this.plugin.app.transaction(fn);
-  }
-
   private async runJournaledWrite<T>(
     kind: 'additive' | 'destructive',
     operation: string,
     input: unknown,
     fn: (remember: (remIds: string[]) => Promise<void>) => Promise<T>,
     beforeMutation?: () => void,
-    uncertainOnFailure = false
+    uncertainOnFailure = false,
+    snapshot?: { directTagIds: string[]; expectedTagIds: string[] }
   ): Promise<T> {
     this.assertWriteEnabled(beforeMutation);
     const key = `${kind}:${randomUUID()}`;
@@ -2505,6 +2468,7 @@ export class RemAdapter {
       schemaVersion: 1,
       operation,
       inputHash: await contentHash(input),
+      ...(snapshot ? { snapshot } : {}),
       state: 'started',
       remIds: [] as string[],
     };
@@ -2754,14 +2718,6 @@ export class RemAdapter {
     return [...uniqueAliases.values()];
   }
 
-  private rejectOverlappingAliasChanges(addAliases: string[], removeAliases: string[]): void {
-    const removeSet = new Set(removeAliases);
-    const overlap = addAliases.find((alias) => removeSet.has(alias));
-    if (overlap !== undefined) {
-      throw new Error(`Alias cannot be both added and removed: ${overlap}`);
-    }
-  }
-
   private async addAliasesToRem(
     rem: PluginRem,
     aliases: string[],
@@ -2776,42 +2732,6 @@ export class RemAdapter {
       if (!aliasRem || this.normalizeAliasText(await this.extractText(aliasRem.text)) !== alias) {
         throw new Error(`Failed to create alias: ${alias}`);
       }
-    }
-  }
-
-  private async updateAliasesOnRem(
-    rem: PluginRem,
-    addAliases: string[],
-    removeAliases: string[],
-    primaryTitle: string
-  ): Promise<void> {
-    const existingAliasRems = await rem.getAliases();
-    const existingByNormalizedText = new Map<string, PluginRem[]>();
-
-    for (const aliasRem of existingAliasRems) {
-      const normalized = this.normalizeAliasText(await this.extractText(aliasRem.text));
-      const matches = existingByNormalizedText.get(normalized) ?? [];
-      matches.push(aliasRem);
-      existingByNormalizedText.set(normalized, matches);
-    }
-
-    for (const alias of removeAliases) {
-      const matches = existingByNormalizedText.get(alias) ?? [];
-      for (const aliasRem of matches) {
-        await aliasRem.remove();
-      }
-      existingByNormalizedText.delete(alias);
-    }
-
-    const normalizedPrimaryTitle = this.normalizeAliasText(primaryTitle);
-    for (const alias of addAliases) {
-      if (alias === normalizedPrimaryTitle || existingByNormalizedText.has(alias)) continue;
-      this.assertWriteEnabled();
-      const aliasRem = await rem.getOrCreateAliasWithText(this.textToRichText(alias));
-      if (!aliasRem) {
-        throw new Error(`Failed to create alias: ${alias}`);
-      }
-      existingByNormalizedText.set(alias, [aliasRem]);
     }
   }
 
@@ -2831,56 +2751,6 @@ export class RemAdapter {
     for (const tagRemId of tagRemIds) {
       this.assertWriteEnabled(beforeMutation);
       await rem.addTag(tagRemId);
-    }
-  }
-
-  private async requirePropertyChild(tagRem: PluginRem, propertyRemId: string): Promise<PluginRem> {
-    const propertyChildren = await this.getTablePropertyChildren(tagRem);
-    const propertyRem = propertyChildren.find((property) => property._id === propertyRemId);
-
-    if (!propertyRem) {
-      throw new Error(`Property ${propertyRemId} is not a property child of tag ${tagRem._id}`);
-    }
-
-    return propertyRem;
-  }
-
-  private async normalizeSetPropertyValue(
-    value: unknown
-  ): Promise<{ kind: SetPropertyValue['kind']; richText: RichTextInterface | undefined }> {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) {
-      throw new Error('value must be an object with kind');
-    }
-
-    const valueRecord = value as Record<string, unknown>;
-
-    switch (valueRecord.kind) {
-      case 'text': {
-        return {
-          kind: 'text',
-          richText: await this.parseMarkdownWithIdReferenceTokens(
-            this.requireString(valueRecord.text, 'value.text')
-          ),
-        };
-      }
-
-      case 'rem_reference': {
-        const targetRemId = this.requireNonEmptyString(valueRecord.remId, 'value.remId');
-        const targetRem = await this.plugin.rem.findOne(targetRemId);
-        if (!targetRem) {
-          throw new Error(`Reference note not found: ${targetRemId}`);
-        }
-        return {
-          kind: 'rem_reference',
-          richText: await this.createRemReferenceRichText(targetRemId),
-        };
-      }
-
-      case 'clear':
-        return { kind: 'clear', richText: undefined };
-
-      default:
-        throw new Error('value.kind must be one of text, rem_reference, clear');
     }
   }
 
@@ -3329,28 +3199,6 @@ export class RemAdapter {
     }
   }
 
-  /**
-   * Remove direct content children without deleting SDK metadata stored in the child collection.
-   * Classify every child before mutating so an SDK classification failure aborts safely.
-   */
-  private async clearDirectContentChildren(rem: PluginRem): Promise<void> {
-    const [children, aliases] = await Promise.all([rem.getChildrenRem(), rem.getAliases()]);
-    const aliasRemIds = new Set(aliases.map((aliasRem) => aliasRem._id));
-    const classifiedChildren = await Promise.all(
-      children.map(async (child) => ({
-        child,
-        isMetadata: await this.isProtectedParentMetadataChild(child, aliasRemIds),
-      }))
-    );
-
-    for (const { child, isMetadata } of classifiedChildren) {
-      if (!isMetadata) await child.remove();
-    }
-  }
-
-  /**
-   * Helper to extract IDs and titles from a list of Rems.
-   */
   private async extractRemResults(
     rems: PluginRem[]
   ): Promise<{ remIds: string[]; titles: string[] }> {
@@ -3416,48 +3264,90 @@ export class RemAdapter {
     return { rem, kind: remType, title };
   }
 
-  async updateTag(params: UpdateTagParams): Promise<{ remIds: string[]; titles: string[] }> {
+  async updateTag(params: UpdateTagParams): Promise<{
+    status: 'verified';
+    remId: string;
+    remIds: string[];
+    titles: string[];
+    kind: TagKind;
+    parentId: string | null;
+    childrenRemIds: string[];
+  }> {
     this.assertWriteEnabled();
     const remId = this.requireNonEmptyString(params.remId, 'remId');
-    const title = this.requireNonEmptyString(params.title, 'title');
-    const expectedTitle =
-      params.expectedTitle === undefined
-        ? undefined
-        : this.requireString(params.expectedTitle, 'expectedTitle');
     const target = await this.requireTagRem(remId);
-    if (expectedTitle !== undefined && target.title !== expectedTitle)
+    if (target.rem._id !== remId) throw new Error('SDK returned a different Tag');
+    if (params.expectedTitle !== undefined && target.title !== params.expectedTitle)
       throw new CliFailure(
         'conflict',
         'title_mismatch',
         'Current Tag title does not match expectedTitle'
       );
-
     const [parentBefore, childrenBefore] = await Promise.all([
       target.rem.getParentRem(),
       target.rem.getChildrenRem(),
     ]);
-    const parentBeforeId = parentBefore?._id ?? null;
-    const childrenBeforeIds = childrenBefore.map((child) => child._id);
-    const richText = await this.parseMarkdownWithIdReferenceTokens(title);
-    const nextTitle = await this.extractText(richText);
-    await target.rem.setText(richText);
-
-    const written = await this.plugin.rem.findOne(remId);
-    if (!written) throw new Error(`Updated Tag disappeared: ${remId}`);
-    const [writtenTitle, writtenType, parentAfter, childrenAfter] = await Promise.all([
-      this.extractText(written.text),
-      this.classifyRem(written),
-      written.getParentRem(),
-      written.getChildrenRem(),
-    ]);
-    const childrenAfterIds = childrenAfter.map((child) => child._id);
-    if (writtenTitle !== nextTitle) throw new Error('Tag title verification failed');
-    if (writtenType !== target.kind) throw new Error('Tag type changed during title update');
-    if ((parentAfter?._id ?? null) !== parentBeforeId)
-      throw new Error('Tag parent changed during update');
-    if (JSON.stringify(childrenAfterIds) !== JSON.stringify(childrenBeforeIds))
-      throw new Error('Tag children changed during title update');
-    return { titles: [writtenTitle], remIds: [remId] };
+    const childrenRemIds = childrenBefore.map((child) => child._id);
+    const desiredText =
+      params.title === undefined
+        ? undefined
+        : await this.parseMarkdownWithIdReferenceTokens(
+            this.requireNonEmptyString(params.title, 'title')
+          );
+    const expectedTextHash = await contentHash(desiredText ?? target.rem.text);
+    let parentId = parentBefore?._id ?? null;
+    let newParent: PluginRem | undefined;
+    if (params.parentId !== undefined) {
+      newParent = await this.plugin.rem.findOne(
+        this.requireNonEmptyString(params.parentId, 'parentId')
+      );
+      if (!newParent) throw new Error('Parent note not found: ' + params.parentId);
+      await this.assertNotMovingUnderDescendant(target.rem, newParent);
+      parentId = newParent._id;
+    }
+    const kind = params.kind ?? target.kind;
+    try {
+      if (desiredText !== undefined) await target.rem.setText(desiredText);
+      else if (newParent) await target.rem.setParent(newParent);
+      else if (kind === 'folder') await target.rem.setIsFolder(true);
+      else {
+        await target.rem.setIsFolder(false);
+        await target.rem.setType(RemType.CONCEPT as unknown as SetRemType);
+      }
+      const written = await this.plugin.rem.findOne(remId);
+      if (!written || written._id !== remId)
+        throw new Error('Updated Tag disappeared or changed identity');
+      const [writtenKind, parentAfter, childrenAfter, textHash] = await Promise.all([
+        this.classifyRem(written),
+        written.getParentRem(),
+        written.getChildrenRem(),
+        contentHash(written.text),
+      ]);
+      if (textHash !== expectedTextHash) throw new Error('Tag title verification failed');
+      if (writtenKind !== kind) throw new Error('Tag kind verification failed');
+      if ((parentAfter?._id ?? null) !== parentId)
+        throw new Error('Tag parent verification failed');
+      if (
+        JSON.stringify(childrenAfter.map((child) => child._id)) !== JSON.stringify(childrenRemIds)
+      )
+        throw new Error('Tag children changed during update');
+      return {
+        status: 'verified',
+        remId,
+        remIds: [remId],
+        titles: [await this.extractText(written.text)],
+        kind,
+        parentId,
+        childrenRemIds,
+      };
+    } catch (cause) {
+      throw new CliFailure(
+        'unknown_outcome',
+        'tag_update_unverified',
+        'Tag update could not be verified; inspect the exact ID before another write.',
+        { retryable: false, details: { remId, parentId, kind, childrenRemIds }, cause }
+      );
+    }
   }
 
   async deleteTag(params: DeleteTagParams): Promise<DeleteRemResult> {
@@ -4191,50 +4081,8 @@ export class RemAdapter {
   /**
    * Update an existing note
    */
-  async updateNote(
-    params: UpdateNoteParams
-  ): Promise<{ titles: string[]; remIds: string[] } | TextUpdateReceipt> {
-    if (!this.settings.acceptWriteOperations) {
-      throw new Error('Write operations are disabled in Automation Bridge settings');
-    }
-
-    if (params.content !== undefined)
-      return this.updateOwnText(params.remId, params.content, params.expectedTextHash);
-
-    const remId = this.requireString(params.remId, 'remId');
-    const title =
-      params.title === undefined || params.title === null
-        ? undefined
-        : this.requireString(params.title, 'title');
-    const addAliases = this.parseAliases(params.addAliases, 'addAliases');
-    const removeAliases = this.parseAliases(params.removeAliases, 'removeAliases');
-    this.rejectOverlappingAliasChanges(addAliases, removeAliases);
-
-    if (title === undefined && addAliases.length === 0 && removeAliases.length === 0) {
-      throw new Error('update_note requires title, addAliases, or removeAliases');
-    }
-
-    const rem = await this.plugin.rem.findOne(remId);
-
-    if (!rem) {
-      throw new Error(`Note not found: ${remId}`);
-    }
-
-    const richText =
-      title === undefined ? undefined : await this.parseMarkdownWithIdReferenceTokens(title);
-    const primaryTitle =
-      richText === undefined
-        ? (await this.getTitleAndDetail(rem)).title
-        : await this.extractText(richText);
-
-    await this.runInTransaction(async () => {
-      if (richText !== undefined) {
-        await rem.setText(richText);
-      }
-      await this.updateAliasesOnRem(rem, addAliases, removeAliases, primaryTitle);
-    });
-
-    return { titles: [primaryTitle], remIds: [remId] };
+  async updateNote(params: UpdateNoteParams): Promise<TextUpdateReceipt> {
+    return this.updateOwnText(params.remId, params.content, params.expectedTextHash);
   }
 
   async updateAnswer(params: UpdateAnswerParams): Promise<TextUpdateReceipt> {
@@ -4589,116 +4437,73 @@ export class RemAdapter {
     }
   }
 
-  async replaceChildren(
-    params: ReplaceChildrenParams
-  ): Promise<{ titles: string[]; remIds: string[] }> {
-    if (!this.settings.acceptWriteOperations) {
-      throw new Error('Write operations are disabled in Automation Bridge settings');
-    }
-
-    if (!this.settings.acceptReplaceOperation) {
-      throw new Error('Replace operation is disabled in Automation Bridge settings');
-    }
-
-    const parentRemId = this.requireString(params.parentRemId, 'parentRemId');
-    const content = this.requireString(params.content, 'content');
-    const normalizedContent = this.normalizeContent(content);
-
-    const rem = await this.plugin.rem.findOne(parentRemId);
-
-    if (!rem) {
-      throw new Error(`Parent note not found: ${parentRemId}`);
-    }
-
-    const preparedContent = normalizedContent
-      ? await this.prepareMarkdownIdReferenceTokens(normalizedContent)
-      : undefined;
-
-    return await this.runInTransaction(async () => {
-      await this.clearDirectContentChildren(rem);
-      if (preparedContent) {
-        const createdRems = await this.createRemsFromPreparedMarkdown(preparedContent, rem._id);
-
-        if (createdRems.length > 0) {
-          return await this.extractRemResults(createdRems);
-        }
-      }
-
-      return { titles: [], remIds: [] };
-    });
-  }
-
-  async updateTags(params: UpdateTagsParams): Promise<{ titles: string[]; remIds: string[] }> {
-    if (!this.settings.acceptWriteOperations) {
-      throw new Error('Write operations are disabled in Automation Bridge settings');
-    }
-
-    const remId = this.requireString(params.remId, 'remId');
+  async updateTags(params: UpdateTagsParams): Promise<{
+    status: 'verified';
+    remId: string;
+    titles: string[];
+    remIds: string[];
+    beforeTagIds: string[];
+    tagIds: string[];
+    verification: { directTags: true };
+  }> {
+    this.assertWriteEnabled();
+    const remId = this.requireNonEmptyString(params.remId, 'remId');
     const addTagRemIds = this.optionalStringArray(params.addTagRemIds, 'addTagRemIds');
     const removeTagRemIds = this.optionalStringArray(params.removeTagRemIds, 'removeTagRemIds');
-
-    if (!addTagRemIds.length && !removeTagRemIds.length) {
+    if (!addTagRemIds.length && !removeTagRemIds.length)
       throw new Error('update_tags requires addTagRemIds or removeTagRemIds');
-    }
-    if (removeTagRemIds.length > 0 && !this.settings.acceptReplaceOperation) {
+    if (removeTagRemIds.length > 0 && !this.settings.acceptReplaceOperation)
       throw new Error('Destructive operation requires --allow-destructive');
-    }
-
     const rem = await this.plugin.rem.findOne(remId);
-
-    if (!rem) {
-      throw new Error(`Note not found: ${remId}`);
-    }
-
-    for (const tagRemId of addTagRemIds) {
-      this.assertWriteEnabled();
-      await rem.addTag(tagRemId);
-    }
-
-    for (const tagRemId of removeTagRemIds) {
-      await rem.removeTag(tagRemId);
-    }
-
-    return { titles: [], remIds: [remId] };
-  }
-
-  async setProperty(params: SetPropertyParams): Promise<SetPropertyResult> {
-    if (!this.settings.acceptWriteOperations) {
-      throw new Error('Write operations are disabled in Automation Bridge settings');
-    }
-
-    const remId = this.requireNonEmptyString(params.remId, 'remId');
-    const tagRemId = this.requireNonEmptyString(params.tagRemId, 'tagRemId');
-    const propertyRemId = this.requireNonEmptyString(params.propertyRemId, 'propertyRemId');
-
-    const [rem, tagRem] = await Promise.all([
-      this.plugin.rem.findOne(remId),
-      this.plugin.rem.findOne(tagRemId),
-    ]);
-
-    if (!rem) {
-      throw new Error(`Note not found: ${remId}`);
-    }
-
-    if (!tagRem) {
-      throw new Error(`Tag not found: ${tagRemId}`);
-    }
-
-    await this.requirePropertyChild(tagRem, propertyRemId);
-    const normalizedValue = await this.normalizeSetPropertyValue(params.value);
-
-    await this.runInTransaction(async () => {
-      this.assertWriteEnabled();
-      await rem.addTag(tagRemId);
-      await rem.setTagPropertyValue(propertyRemId, normalizedValue.richText);
-    });
-
-    return {
-      remId,
-      tagRemId,
-      propertyRemId,
-      valueKind: normalizedValue.kind,
-    };
+    if (!rem || rem._id !== remId) throw new Error('Note not found: ' + remId);
+    const beforeTagIds = [...new Set((await rem.getTagRems()).map((tag) => tag._id))].sort();
+    const expected = new Set(beforeTagIds);
+    for (const id of addTagRemIds) expected.add(id);
+    for (const id of removeTagRemIds) expected.delete(id);
+    const expectedTagIds = [...expected].sort();
+    return this.runJournaledWrite(
+      'destructive',
+      'update_tags',
+      params,
+      async (remember) => {
+        await remember([remId]);
+        try {
+          for (const id of addTagRemIds) {
+            this.assertWriteEnabled();
+            await rem.addTag(id);
+          }
+          for (const id of removeTagRemIds) {
+            this.assertWriteEnabled();
+            await rem.removeTag(id);
+          }
+          const written = await this.plugin.rem.findOne(remId);
+          if (!written || written._id !== remId)
+            throw new Error('Updated Rem disappeared or changed identity');
+          const tagIds = [...new Set((await written.getTagRems()).map((tag) => tag._id))].sort();
+          if (JSON.stringify(tagIds) !== JSON.stringify(expectedTagIds))
+            throw new Error('Direct tag set verification failed');
+          return {
+            status: 'verified' as const,
+            remId,
+            titles: [],
+            remIds: [remId],
+            beforeTagIds,
+            tagIds,
+            verification: { directTags: true as const },
+          };
+        } catch (cause) {
+          throw new CliFailure(
+            'unknown_outcome',
+            'tags_update_unverified',
+            'Tag associations could not be verified; inspect the exact Rem before another write.',
+            { retryable: false, details: { remId, beforeTagIds, expectedTagIds }, cause }
+          );
+        }
+      },
+      undefined,
+      false,
+      { directTagIds: beforeTagIds, expectedTagIds }
+    );
   }
 
   /**

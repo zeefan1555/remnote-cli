@@ -62,10 +62,6 @@ describe('command specs', () => {
 
   it('centralizes bridge and risk policy', () => {
     const specs = buildCommandSpecs(program());
-    expect(commandSpec(specs, 'rem assert')).toMatchObject({
-      risk: 'read',
-      bridge: 'optional',
-    });
     expect(commandSpec(specs, 'rem move')).toMatchObject({
       risk: 'destructive',
       bridge: 'required',
@@ -131,7 +127,7 @@ describe('command specs', () => {
     expect(create.input.properties.kbId).toBeDefined();
     expect(create.input.properties.allowDestructive).toBeUndefined();
     expect(remove.input.properties.kbId).toBeDefined();
-    expect(remove.input.properties.allowDestructive).toBeDefined();
+    expect(remove.input.properties.allowDestructive).toBeUndefined();
     expect(schema.input.properties.kbId).toBeUndefined();
     expect(schema.input.properties.allowDestructive).toBeUndefined();
   });

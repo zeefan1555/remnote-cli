@@ -1,4 +1,11 @@
 import type { Command } from 'commander';
+import { CliFailure } from '../output/errors.js';
+
+export type DestructiveAuthorization = 'flag' | 'exact-target';
+export interface CommandInputConstraint {
+  type: 'exactly-one-of' | 'at-least-one-of';
+  groups: string[][];
+}
 
 export type CommandRisk = 'read' | 'write' | 'destructive';
 export type BridgeRequirement = 'required' | 'optional' | 'conditional' | 'none';
@@ -22,6 +29,7 @@ export interface CommandInputSchema {
   type: 'object';
   properties: Record<string, PropertySchema>;
   required: string[];
+  constraints?: CommandInputConstraint[];
 }
 
 interface CommandSpecBase {
@@ -46,6 +54,7 @@ export interface CommandGroupSpec extends CommandSpecBase {
 export interface CommandActionSpec extends CommandSpecBase {
   kind: 'action';
   risk: CommandRisk;
+  destructiveAuthorization?: DestructiveAuthorization;
   bridge: BridgeRequirement;
   dynamic: boolean;
   pagination?: PaginationSpec;
@@ -61,6 +70,8 @@ export interface CommandGroupOptions {
 export interface CommandActionOptions {
   description: string;
   risk: CommandRisk;
+  destructiveAuthorization?: DestructiveAuthorization;
+  constraints?: CommandInputConstraint[];
   bridge: BridgeRequirement;
   dynamic?: boolean;
   pagination?: PaginationSpec;
@@ -73,6 +84,8 @@ interface CatalogEntry {
   hidden?: boolean;
   bareHelp?: boolean;
   risk?: CommandRisk;
+  destructiveAuthorization?: DestructiveAuthorization;
+  constraints?: CommandInputConstraint[];
   bridge?: BridgeRequirement;
   dynamic?: boolean;
   pagination?: PaginationSpec;
@@ -114,7 +127,11 @@ function optionProperty(option: Command['options'][number]): PropertySchema {
   return schema;
 }
 
-function inputSchema(program: Command, command: Command): CommandInputSchema {
+function inputSchema(
+  program: Command,
+  command: Command,
+  constraints: CommandInputConstraint[] = []
+): CommandInputSchema {
   const properties: Record<string, PropertySchema> = {};
   const required = new Set<string>();
 
@@ -141,6 +158,7 @@ function inputSchema(program: Command, command: Command): CommandInputSchema {
     type: 'object',
     properties,
     required: [...required].sort(),
+    ...(constraints.length > 0 ? { constraints } : {}),
   };
 }
 
@@ -152,15 +170,6 @@ function usage(path: string, command: Command): string {
     })
     .join(' ');
   return [path, args].filter(Boolean).join(' ');
-}
-
-function nestedHelpGroup(parent: Command, use: string): string | undefined {
-  if (pathOf(parent) !== 'rem') return undefined;
-  const name = use.split(' ', 1)[0];
-  if (['read', 'search', 'inspect', 'context'].includes(name)) return 'Read commands:';
-  if (['assert', 'verify'].includes(name)) return 'Verify commands:';
-  if (name === 'outline') return 'Structure commands:';
-  return 'Write commands:';
 }
 
 export function rootHelpSection(path: string): RootHelpSection {
@@ -187,7 +196,7 @@ function commandSpecFor(program: Command, entry: CatalogEntry): CommandSpec {
     usage: usage(path, command),
     helpSection: rootHelpSection(path),
     hidden: entry.hidden === true,
-    input: inputSchema(program, command),
+    input: inputSchema(program, command, entry.constraints),
     output: {
       envelope: 'remnote-cli/v2' as const,
       successStream: 'stdout' as const,
@@ -205,10 +214,39 @@ function commandSpecFor(program: Command, entry: CatalogEntry): CommandSpec {
     ...base,
     kind: 'action',
     risk: entry.risk,
+    ...(entry.destructiveAuthorization === undefined
+      ? {}
+      : { destructiveAuthorization: entry.destructiveAuthorization }),
     bridge: entry.bridge,
     dynamic: entry.dynamic ?? false,
     ...(entry.pagination === undefined ? {} : { pagination: entry.pagination }),
   };
+}
+
+function validateConstraints(
+  input: Record<string, unknown>,
+  constraints: CommandInputConstraint[]
+): void {
+  const present = (name: string): boolean => {
+    const value = input[name];
+    return value !== undefined && (!Array.isArray(value) || value.length > 0);
+  };
+  for (const constraint of constraints) {
+    const selected = constraint.groups.filter((group) => group.some(present));
+    const incomplete = selected.some((group) => !group.every(present));
+    if (
+      incomplete ||
+      (constraint.type === 'exactly-one-of' ? selected.length !== 1 : selected.length < 1)
+    )
+      throw new CliFailure(
+        'usage',
+        'invalid_command_constraints',
+        'Provide ' +
+          (constraint.type === 'exactly-one-of' ? 'exactly one' : 'at least one') +
+          ' of: ' +
+          constraint.groups.map((group) => group.join(' + ')).join(', ')
+      );
+  }
 }
 
 export class CommandCatalog {
@@ -222,8 +260,6 @@ export class CommandCatalog {
     const command = parent
       .command(use, { hidden: options.hidden === true })
       .description(options.description);
-    const helpGroup = nestedHelpGroup(parent, use);
-    if (helpGroup) command.helpGroup(helpGroup);
     this.entries.set(command, {
       command,
       kind: 'group',
@@ -238,21 +274,24 @@ export class CommandCatalog {
     const command = parent
       .command(use, { hidden: options.hidden === true })
       .description(options.description);
-    const helpGroup = nestedHelpGroup(parent, use);
-    if (helpGroup) command.helpGroup(helpGroup);
     if (options.bridge !== 'none')
       command.option('--kb-id <id>', 'Require this exact active knowledge base');
-    if (options.risk === 'destructive')
+    const destructiveAuthorization =
+      options.risk === 'destructive' ? (options.destructiveAuthorization ?? 'flag') : undefined;
+    if (destructiveAuthorization === 'flag')
       command.option('--allow-destructive', 'Explicitly allow this destructive operation');
     this.entries.set(command, {
       command,
       kind: 'action',
       hidden: options.hidden ?? false,
       risk: options.risk,
+      destructiveAuthorization,
+      constraints: options.constraints,
       bridge: options.bridge,
       dynamic: options.dynamic,
       ...(options.pagination === undefined ? {} : { pagination: options.pagination }),
     });
+    command.hook('preAction', () => validateConstraints(command.opts(), options.constraints ?? []));
     return command;
   }
 

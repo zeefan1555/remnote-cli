@@ -62,6 +62,56 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 describe('local business dispatch', () => {
+  it('feeds card query hashes directly into question and answer updates', async () => {
+    const plugin = wire.plugin as MockRemNotePlugin;
+    const question = plugin.addTestRem('question', 'Question');
+    const answer = plugin.addTestRem('answer', 'Answer');
+    await answer.setParent(question);
+    answer.setIsCardItemMock(true);
+    question.setCardsMock([new MockCard('native-card', 'question', 'forward', 1, [], 40, 0, 20)]);
+    async function command(argv: string[]) {
+      const runtime = createBufferedRuntime('json');
+      const code = await runProgram(
+        createProgram('test', runtime),
+        ['node', 'remnote-cli', ...argv],
+        runtime
+      );
+      expect(code, runtime.stderr()).toBe(0);
+      return JSON.parse(runtime.stdout()).data;
+    }
+    const query = await command(['card', 'query', 'question']);
+    const hashes = new Map<string, string>(
+      query.rems.map((rem: { id: string; textHash: string }) => [rem.id, rem.textHash])
+    );
+    expect(hashes.get('question')).toBe(await contentHash(question.text));
+    expect(hashes.get('answer')).toBe(await contentHash(answer.text));
+    const questionUpdate = await command([
+      'card',
+      'update',
+      'question',
+      '--question',
+      'New question',
+      '--expected-text-hash',
+      hashes.get('question')!,
+    ]);
+    const answerUpdate = await command([
+      'card',
+      'update',
+      'question',
+      '--answer-rem-id',
+      'answer',
+      '--answer',
+      'New answer',
+      '--expected-text-hash',
+      hashes.get('answer')!,
+    ]);
+    expect(questionUpdate).toMatchObject({ status: 'verified', cardIds: ['native-card'] });
+    expect(answerUpdate).toMatchObject({ status: 'verified', cardIds: ['native-card'] });
+    expect(question.text).toEqual(['New question']);
+    expect(answer.text).toEqual(['New answer']);
+    expect(plugin.app.transaction).not.toHaveBeenCalled();
+  });
+
   it('runs question and answer content updates through schema dispatch and existing inspect facts', async () => {
     const plugin = wire.plugin as MockRemNotePlugin;
     const question = plugin.addTestRem('question', 'Old question');
@@ -142,15 +192,6 @@ describe('local business dispatch', () => {
     expect(wire.open).not.toHaveBeenCalled();
   });
 
-  it('keeps metadata-only title and alias updates on their existing transaction path', async () => {
-    const plugin = wire.plugin as MockRemNotePlugin;
-    const rem = plugin.addTestRem('metadata', 'Old');
-    await client.execute('update_note', { remId: 'metadata', title: 'New', addAliases: ['Alias'] });
-    expect(rem.text).toEqual(['New']);
-    expect(await rem.getAliases()).toHaveLength(1);
-    expect(plugin.app.transaction).toHaveBeenCalledOnce();
-  });
-
   it.each([
     { addAliases: ['Added'] },
     { removeAliases: ['Existing'] },
@@ -175,24 +216,6 @@ describe('local business dispatch', () => {
     expect(rem.text).toEqual(['Old']);
     expect((await rem.getAliases()).map((alias) => alias.text)).toEqual([['Existing']]);
     expect(plugin.app.transaction).not.toHaveBeenCalled();
-  });
-
-  it('keeps metadata-only alias additions and removals without changing text', async () => {
-    const plugin = wire.plugin as MockRemNotePlugin;
-    const rem = plugin.addTestRem('metadata', 'Old');
-    rem.setAliasesMock([['Existing']]);
-    const textWrite = vi.spyOn(rem, 'setText');
-    expect(
-      await client.execute('update_note', {
-        remId: 'metadata',
-        addAliases: ['Added'],
-        removeAliases: ['Existing'],
-      })
-    ).toEqual({ titles: ['Old'], remIds: ['metadata'] });
-    expect(textWrite).not.toHaveBeenCalled();
-    expect(rem.text).toEqual(['Old']);
-    expect((await rem.getAliases()).map((alias) => alias.text)).toEqual([['Added']]);
-    expect(plugin.app.transaction).toHaveBeenCalledOnce();
   });
   it('uses one command connection for status, workflows and low-level calls', async () => {
     expect(await client.execute('get_status', {})).toMatchObject({

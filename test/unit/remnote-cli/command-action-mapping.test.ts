@@ -172,6 +172,7 @@ describe('command bridge action mapping', () => {
       descendants: 1,
       fields: [
         'text',
+        'textHash',
         'backText',
         'cards',
         'rawCards',
@@ -966,34 +967,6 @@ describe('command bridge action mapping', () => {
     executeSpy.mockRestore();
   });
 
-  it('maps update command with --title flag', async () => {
-    const executeSpy = await runCommand(['rem', 'update', 'abc123', '--title', 'New Title']);
-    expect(executeSpy).toHaveBeenCalledWith('update_note', {
-      remId: 'abc123',
-      title: 'New Title',
-    });
-    executeSpy.mockRestore();
-  });
-
-  it('maps update alias flags without requiring a title', async () => {
-    const executeSpy = await runCommand([
-      'rem',
-      'update',
-      'abc123',
-      '--add-aliases',
-      'New Alias',
-      '日本語',
-      '--remove-aliases',
-      'Old Alias',
-    ]);
-    expect(executeSpy).toHaveBeenCalledWith('update_note', {
-      remId: 'abc123',
-      addAliases: ['New Alias', '日本語'],
-      removeAliases: ['Old Alias'],
-    });
-    executeSpy.mockRestore();
-  });
-
   it('maps insert-children to insert_children payload', async () => {
     const executeSpy = await runCommand([
       'rem',
@@ -1032,23 +1005,6 @@ describe('command bridge action mapping', () => {
       content: 'Insert from file',
       position: 'before',
       siblingRemId: 'sibling123',
-    });
-    executeSpy.mockRestore();
-  });
-
-  it('maps replace-children --content-file to replace_children payload', async () => {
-    const filePath = await createTempContentFile('Replace from file');
-    const executeSpy = await runCommand([
-      'rem',
-      'children',
-      'replace',
-      'parent123',
-      '--content-file',
-      filePath,
-    ]);
-    expect(executeSpy).toHaveBeenCalledWith('replace_children', {
-      parentRemId: 'parent123',
-      content: 'Replace from file',
     });
     executeSpy.mockRestore();
   });
@@ -1095,7 +1051,7 @@ describe('command bridge action mapping', () => {
     const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
     const result = await runCliForTest(['tag', 'query']);
     expect(result.exitCode).toBe(EXIT.USAGE);
-    expect(parseFailure(result.stderr).message).toContain('exactly one of --tag-id or --rem-id');
+    expect(parseFailure(result.stderr).message).toContain('exactly one of: tagId, remId');
     expect(executeSpy).not.toHaveBeenCalled();
     executeSpy.mockRestore();
   });
@@ -1122,7 +1078,7 @@ describe('command bridge action mapping', () => {
     const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
     const result = await runCliForTest(['tag', 'create', 'Tag', '--kind', 'text']);
     expect(result.exitCode).toBe(EXIT.USAGE);
-    expect(parseFailure(result.stderr).message).toContain('--kind must be concept or folder');
+    expect(parseFailure(result.stderr).message).toContain('Allowed choices are concept, folder');
     expect(executeSpy).not.toHaveBeenCalled();
     executeSpy.mockRestore();
   });
@@ -1134,151 +1090,6 @@ describe('command bridge action mapping', () => {
       expect.objectContaining({ content: 'help' })
     );
     executeSpy.mockRestore();
-  });
-
-  it('maps set-property --value to set_property payload', async () => {
-    const executeSpy = await runCommand([
-      'rem',
-      'property',
-      'set',
-      'abc123',
-      '--tag-id',
-      'tag1',
-      '--property-id',
-      'prop1',
-      '--value',
-      'People',
-    ]);
-    expect(executeSpy).toHaveBeenCalledWith('set_property', {
-      remId: 'abc123',
-      tagRemId: 'tag1',
-      propertyRemId: 'prop1',
-      value: { kind: 'text', text: 'People' },
-    });
-    executeSpy.mockRestore();
-  });
-
-  it('maps set-property --rem-reference-id to set_property payload', async () => {
-    const executeSpy = await runCommand([
-      'rem',
-      'property',
-      'set',
-      'abc123',
-      '--tag-id',
-      'tag1',
-      '--property-id',
-      'prop1',
-      '--rem-reference-id',
-      'option1',
-    ]);
-    expect(executeSpy).toHaveBeenCalledWith('set_property', {
-      remId: 'abc123',
-      tagRemId: 'tag1',
-      propertyRemId: 'prop1',
-      value: { kind: 'rem_reference', remId: 'option1' },
-    });
-    executeSpy.mockRestore();
-  });
-
-  it('maps set-property --clear to set_property payload', async () => {
-    const executeSpy = await runCommand([
-      'rem',
-      'property',
-      'set',
-      'abc123',
-      '--tag-id',
-      'tag1',
-      '--property-id',
-      'prop1',
-      '--clear',
-    ]);
-    expect(executeSpy).toHaveBeenCalledWith('set_property', {
-      remId: 'abc123',
-      tagRemId: 'tag1',
-      propertyRemId: 'prop1',
-      value: { kind: 'clear' },
-    });
-    executeSpy.mockRestore();
-  });
-
-  it('formats set-property text output', async () => {
-    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({
-      remId: 'abc123',
-      propertyRemId: 'prop1',
-      valueKind: 'rem_reference',
-    });
-    try {
-      const output = await runCliForTest([
-        '--text',
-        'rem',
-        'property',
-        'set',
-        'abc123',
-        '--tag-id',
-        'tag1',
-        '--property-id',
-        'prop1',
-        '--rem-reference-id',
-        'option1',
-      ]);
-
-      expect(output.stdout.trimEnd()).toBe('Set property: prop1 on abc123 (rem_reference)');
-    } finally {
-      executeSpy.mockRestore();
-    }
-  });
-
-  it('rejects set-property without a value option', async () => {
-    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({ ok: true });
-
-    try {
-      const output = await runCliForTest([
-        'rem',
-        'property',
-        'set',
-        'abc123',
-        '--tag-id',
-        'tag1',
-        '--property-id',
-        'prop1',
-      ]);
-
-      expect(executeSpy).not.toHaveBeenCalled();
-      expect(output.stderr).toContain(
-        'Provide exactly one of --value, --rem-reference-id, or --clear'
-      );
-      expect(output.exitCode).toBe(EXIT.USAGE);
-    } finally {
-      executeSpy.mockRestore();
-    }
-  });
-
-  it('rejects set-property with multiple value options', async () => {
-    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({ ok: true });
-
-    try {
-      const output = await runCliForTest([
-        'rem',
-        'property',
-        'set',
-        'abc123',
-        '--tag-id',
-        'tag1',
-        '--property-id',
-        'prop1',
-        '--value',
-        'People',
-        '--clear',
-      ]);
-
-      expect(executeSpy).not.toHaveBeenCalled();
-      expect(output.stderr).toContain(
-        'Provide exactly one of --value, --rem-reference-id, or --clear'
-      );
-      expect(output.exitCode).toBe(EXIT.USAGE);
-    } finally {
-      executeSpy.mockRestore();
-    }
   });
 
   it('maps move-note to dry-run move_note by default', async () => {

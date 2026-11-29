@@ -37,9 +37,8 @@ export const validReviewStatsInput = {
 
 export const validUpdateNoteInput = {
   remId: 'rem-id-456',
-  title: 'Updated Title',
-  addAliases: ['New Alias'],
-  removeAliases: ['Old Alias'],
+  content: 'Updated Title',
+  expectedTextHash: 'a'.repeat(64),
 };
 
 export const validSetDocumentStatusInput = {
@@ -55,22 +54,10 @@ export const validInsertChildrenInput = {
   position: 'last',
 };
 
-export const validReplaceChildrenInput = {
-  parentRemId: 'rem-id-456',
-  content: 'Replacement content',
-};
-
 export const validUpdateTagsInput = {
   remId: 'rem-id-456',
   addTagRemIds: ['tag-rem-id-1'],
   removeTagRemIds: ['tag-rem-id-2'],
-};
-
-export const validSetPropertyInput = {
-  remId: 'rem-id-456',
-  tagRemId: 'tag-rem-id-1',
-  propertyRemId: 'property-rem-id-1',
-  value: { kind: 'rem_reference', remId: 'option-rem-id-1' },
 };
 
 export const validAppendJournalInput = {
