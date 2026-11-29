@@ -1,5 +1,5 @@
 import { emit } from '../output/runtime.js';
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import { createCommandClient } from '../client/command-client.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { resolveOptionalInlineOrFileContent } from './content-input.js';
@@ -130,7 +130,14 @@ export function registerMoveNoteCommand(
 
   subprogram
     .requiredOption('--new-parent-rem-id <id>', 'New parent Rem ID', validate)
-    .option('--position <position>', 'Move position: first, last, before, or after', validate)
+    .addOption(
+      new Option('--position <position>', 'Move position').choices([
+        'first',
+        'last',
+        'before',
+        'after',
+      ])
+    )
     .option('--sibling-rem-id <id>', 'Sibling Rem ID for before/after positions', validate)
     .option('--apply', 'Perform the move. Without this flag, the command runs as dry-run.')
     .option(
@@ -181,6 +188,7 @@ export function registerUpdateTagsCommand(
 ): void {
   const subprogram = catalog.action(parent, 'update <rem-id>', {
     description: 'Add or remove tags by exact tag Rem ID',
+    constraints: [{ type: 'at-least-one-of', groups: [['addTagIds'], ['removeTagIds']] }],
     risk: 'destructive',
     bridge: 'required',
   });
@@ -217,6 +225,7 @@ export function registerDeleteCommand(
   const subprogram = catalog.action(parent, 'delete <rem-id>', {
     description: 'Delete one exact Rem and all of its descendants',
     risk: 'destructive',
+    destructiveAuthorization: 'exact-target',
     bridge: 'required',
   });
   const validate = (value: string) => validateNotFlag(value, subprogram);

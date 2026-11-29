@@ -1050,7 +1050,7 @@ describe('command bridge action mapping', () => {
     const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
     const result = await runCliForTest(['tag', 'query']);
     expect(result.exitCode).toBe(EXIT.USAGE);
-    expect(parseFailure(result.stderr).message).toContain('exactly one of --tag-id or --rem-id');
+    expect(parseFailure(result.stderr).message).toContain('exactly one of: tagId, remId');
     expect(executeSpy).not.toHaveBeenCalled();
     executeSpy.mockRestore();
   });
@@ -1077,7 +1077,7 @@ describe('command bridge action mapping', () => {
     const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
     const result = await runCliForTest(['tag', 'create', 'Tag', '--kind', 'text']);
     expect(result.exitCode).toBe(EXIT.USAGE);
-    expect(parseFailure(result.stderr).message).toContain('--kind must be concept or folder');
+    expect(parseFailure(result.stderr).message).toContain('Allowed choices are concept, folder');
     expect(executeSpy).not.toHaveBeenCalled();
     executeSpy.mockRestore();
   });

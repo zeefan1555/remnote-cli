@@ -54,7 +54,14 @@ function commandTree(specs: CommandSpec[], rootPath = ''): CommandTreeRow[] {
       helpSection: spec.helpSection,
       hidden: spec.hidden,
       ...(spec.kind === 'action'
-        ? { risk: spec.risk, bridge: spec.bridge, dynamic: spec.dynamic }
+        ? {
+            risk: spec.risk,
+            bridge: spec.bridge,
+            dynamic: spec.dynamic,
+            ...(spec.destructiveAuthorization
+              ? { destructiveAuthorization: spec.destructiveAuthorization }
+              : {}),
+          }
         : { children: commandTree(specs, spec.path) }),
     }))
     .sort((left, right) => left.name.localeCompare(right.name));
@@ -137,7 +144,10 @@ export function registerSchemaCommand(program: Command, catalog: CommandCatalog)
       const value = options.tree
         ? {
             schemaVersion: 2,
-            tree: commandTree(specs, selected?.kind === 'group' ? selected.path : ''),
+            tree: commandTree(
+              selected ? specs : specs.filter((spec) => spec.helpSection !== 'raw-sdk'),
+              selected?.kind === 'group' ? selected.path : ''
+            ),
           }
         : selected
           ? selected
@@ -151,6 +161,9 @@ export function registerSchemaCommand(program: Command, catalog: CommandCatalog)
                 ...(spec.kind === 'action'
                   ? {
                       risk: spec.risk,
+                      ...(spec.destructiveAuthorization
+                        ? { destructiveAuthorization: spec.destructiveAuthorization }
+                        : {}),
                       bridge: spec.bridge,
                       dynamic: spec.dynamic,
                     }

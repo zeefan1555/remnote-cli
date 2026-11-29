@@ -38,6 +38,10 @@ export function buildCliContract(commands: CommandSpec[] = []) {
             kind: command.kind,
             helpSection: command.helpSection,
             risk: command.risk,
+            ...(command.destructiveAuthorization
+              ? { destructiveAuthorization: command.destructiveAuthorization }
+              : {}),
+            ...(command.constraints ? { constraints: command.constraints } : {}),
             bridge: command.bridge,
             dynamic: command.dynamic,
             ...(command.pagination === undefined ? {} : { pagination: command.pagination }),

@@ -1,5 +1,5 @@
 import { emit } from '../output/runtime.js';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { createCommandClient } from '../client/command-client.js';
 import { CliFailure } from '../output/errors.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
@@ -34,7 +34,9 @@ export function registerTagCommands(
       bridge: 'required',
     })
     .option('--parent-id <id>', 'Parent Rem ID; omit only when creating a top-level root')
-    .option('--kind <kind>', 'Tag kind: concept (default) or folder', 'concept')
+    .addOption(
+      new Option('--kind <kind>', 'Tag kind').choices(['concept', 'folder']).default('concept')
+    )
     .addHelpText(
       'after',
       [
@@ -45,8 +47,6 @@ export function registerTagCommands(
       ].join('\n')
     )
     .action(async (title: string, opts: { parentId?: string; kind: string }) => {
-      if (opts.kind !== 'concept' && opts.kind !== 'folder')
-        throw new CliFailure('usage', 'invalid_tag_kind', '--kind must be concept or folder');
       const kind = opts.kind as TagKind;
       const format: OutputFormat = program.opts().text ? 'text' : 'json';
       const client = createCommandClient(program);
@@ -66,6 +66,7 @@ export function registerTagCommands(
     .action(parent, 'delete <tag-id>', {
       description: 'Delete one exact Tag Rem and all of its descendants',
       risk: 'destructive',
+      destructiveAuthorization: 'exact-target',
       bridge: 'required',
     })
     .option('--dry-run', 'Preview deletion without writing')
@@ -125,9 +126,10 @@ export function registerTagCommands(
       }
     });
 
-  registerCommonSearchOptions(
+  const query = registerCommonSearchOptions(
     catalog.action(parent, 'query', {
       description: 'Query tags on one Rem or Rems carrying one exact Tag',
+      constraints: [{ type: 'exactly-one-of', groups: [['tagId'], ['remId']] }],
       risk: 'read',
       bridge: 'required',
       pagination: {
@@ -139,23 +141,39 @@ export function registerTagCommands(
   )
     .option('--tag-id <id>', 'Exact Tag Rem ID whose tagged Rems should be returned')
     .option('--rem-id <id>', 'Exact Rem ID whose direct Tags should be returned')
-    .option(
-      '--result-mode <mode>',
-      'Result mode: "context" (default) returns ancestor targets; "tagged" returns direct tagged Rems',
-      'context'
+    .addOption(
+      new Option('--result-mode <mode>', 'Ancestor targets or direct tagged Rems')
+        .choices(['context', 'tagged'])
+        .default('context')
     )
     .option('--cursor <cursor>', 'Opaque cursor returned by a previous tag query page')
     .action(async (opts) => {
-      if (Boolean(opts.tagId) === Boolean(opts.remId))
-        throw new CliFailure(
-          'usage',
-          'invalid_tag_query',
-          'Provide exactly one of --tag-id or --rem-id.'
-        );
       const format: OutputFormat = program.opts().text ? 'text' : 'json';
       const client = createCommandClient(program);
       try {
         if (opts.remId) {
+          const irrelevant = [
+            'resultMode',
+            'cursor',
+            'limit',
+            'contentMode',
+            'ancestorDepth',
+            'depth',
+            'childLimit',
+            'maxContentLength',
+            'all',
+            'maxPages',
+            'pageDelay',
+          ].filter((name) => {
+            const source = query.getOptionValueSource(name);
+            return source !== undefined && source !== 'default';
+          });
+          if (irrelevant.length)
+            throw new CliFailure(
+              'usage',
+              'irrelevant_tag_query_options',
+              'Options are only valid with --tag-id: ' + irrelevant.join(', ')
+            );
           const result = await client.execute('read_note', {
             remId: opts.remId,
             contentMode: 'none',

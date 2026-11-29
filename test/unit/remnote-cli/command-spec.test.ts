@@ -127,7 +127,7 @@ describe('command specs', () => {
     expect(create.input.properties.kbId).toBeDefined();
     expect(create.input.properties.allowDestructive).toBeUndefined();
     expect(remove.input.properties.kbId).toBeDefined();
-    expect(remove.input.properties.allowDestructive).toBeDefined();
+    expect(remove.input.properties.allowDestructive).toBeUndefined();
     expect(schema.input.properties.kbId).toBeUndefined();
     expect(schema.input.properties.allowDestructive).toBeUndefined();
   });

@@ -1,5 +1,5 @@
 import { emit, fail } from '../output/runtime.js';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { createCommandClient } from '../client/command-client.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { CliFailure } from '../output/errors.js';
@@ -143,11 +143,16 @@ export function registerCommonSearchOptions(command: Command): Command {
       `Maximum results (default: ${DEFAULT_SEARCH_LIMIT})`,
       String(DEFAULT_SEARCH_LIMIT)
     )
-    .option(
-      '--content-mode <mode>',
-      'Content rendering mode: "none" (default), "markdown", or "structured"'
+    .addOption(
+      new Option('--content-mode <mode>', 'Content rendering mode').choices([
+        'none',
+        'markdown',
+        'structured',
+      ])
     )
-    .option('--view <view>', 'Output detail level: compact, standard, or full')
+    .addOption(
+      new Option('--view <view>', 'Output detail level').choices(['compact', 'standard', 'full'])
+    )
     .option('--ancestor-depth <n>', 'Number of parent Rems to include, direct parent first')
     .option('--depth <n>', 'Depth of child hierarchy to render (default: 1)')
     .option('--child-limit <n>', 'Maximum children per level (default: 20)')

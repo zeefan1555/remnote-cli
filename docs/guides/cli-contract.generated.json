@@ -42,6 +42,7 @@
       "kind": "action",
       "helpSection": "diagnostics",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "conditional",
       "dynamic": false
     },
@@ -63,6 +64,7 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "destructive",
+      "destructiveAuthorization": "exact-target",
       "bridge": "required",
       "dynamic": false
     },
@@ -79,6 +81,20 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "write",
+      "constraints": [
+        {
+          "type": "exactly-one-of",
+          "groups": [
+            [
+              "question"
+            ],
+            [
+              "answerRemId",
+              "answer"
+            ]
+          ]
+        }
+      ],
       "bridge": "required",
       "dynamic": false
     },
@@ -188,6 +204,7 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "destructive",
+      "destructiveAuthorization": "exact-target",
       "bridge": "required",
       "dynamic": false
     },
@@ -217,6 +234,7 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -289,6 +307,20 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
+      "constraints": [
+        {
+          "type": "at-least-one-of",
+          "groups": [
+            [
+              "addTagIds"
+            ],
+            [
+              "removeTagIds"
+            ]
+          ]
+        }
+      ],
       "bridge": "required",
       "dynamic": false
     },
@@ -472,6 +504,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -533,6 +566,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -541,6 +575,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -591,6 +626,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -599,6 +635,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -607,6 +644,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -909,6 +947,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -917,6 +956,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -1511,6 +1551,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -1519,6 +1560,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -1575,6 +1617,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -1583,6 +1626,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -1591,6 +1635,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -1599,6 +1644,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -1607,6 +1653,7 @@
       "kind": "action",
       "helpSection": "raw-sdk",
       "risk": "destructive",
+      "destructiveAuthorization": "flag",
       "bridge": "required",
       "dynamic": false
     },
@@ -2764,6 +2811,7 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "destructive",
+      "destructiveAuthorization": "exact-target",
       "bridge": "required",
       "dynamic": false
     },
@@ -2772,6 +2820,19 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "read",
+      "constraints": [
+        {
+          "type": "exactly-one-of",
+          "groups": [
+            [
+              "tagId"
+            ],
+            [
+              "remId"
+            ]
+          ]
+        }
+      ],
       "bridge": "required",
       "dynamic": false,
       "pagination": {

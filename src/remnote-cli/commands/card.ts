@@ -101,6 +101,7 @@ export function registerCardCommands(
     .action(parent, 'delete <card-rem-id>', {
       description: 'Delete one exact card-generating Rem and its answer subtree',
       risk: 'destructive',
+      destructiveAuthorization: 'exact-target',
       bridge: 'required',
     })
     .option('--dry-run', 'Preview deletion without writing')
@@ -138,6 +139,7 @@ export function registerCardCommands(
   catalog
     .action(parent, 'update <card-rem-id>', {
       description: 'Update one card question or one existing answer by exact IDs',
+      constraints: [{ type: 'exactly-one-of', groups: [['question'], ['answerRemId', 'answer']] }],
       risk: 'write',
       bridge: 'required',
     })
@@ -168,17 +170,6 @@ export function registerCardCommands(
           expectedTextHash: string;
         }
       ) => {
-        const questionMode = opts.question !== undefined;
-        const answerMode = opts.answerRemId !== undefined || opts.answer !== undefined;
-        if (
-          questionMode === answerMode ||
-          (answerMode && (!opts.answerRemId || opts.answer === undefined))
-        )
-          throw new CliFailure(
-            'usage',
-            'invalid_card_update',
-            'Provide either --question, or both --answer-rem-id and --answer.'
-          );
         const format: OutputFormat = program.opts().text ? 'text' : 'json';
         const client = createCommandClient(program);
         try {
