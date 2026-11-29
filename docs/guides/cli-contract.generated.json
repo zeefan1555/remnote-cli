@@ -138,14 +138,6 @@
       "helpSection": "knowledge"
     },
     {
-      "path": "rem assert",
-      "kind": "action",
-      "helpSection": "knowledge",
-      "risk": "read",
-      "bridge": "optional",
-      "dynamic": false
-    },
-    {
       "path": "rem children",
       "kind": "group",
       "helpSection": "knowledge"
@@ -174,14 +166,6 @@
           "page-delay"
         ]
       }
-    },
-    {
-      "path": "rem children replace",
-      "kind": "action",
-      "helpSection": "knowledge",
-      "risk": "destructive",
-      "bridge": "required",
-      "dynamic": false
     },
     {
       "path": "rem context",
@@ -267,19 +251,6 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "read",
-      "bridge": "required",
-      "dynamic": false
-    },
-    {
-      "path": "rem property",
-      "kind": "group",
-      "helpSection": "knowledge"
-    },
-    {
-      "path": "rem property set",
-      "kind": "action",
-      "helpSection": "knowledge",
-      "risk": "write",
       "bridge": "required",
       "dynamic": false
     },

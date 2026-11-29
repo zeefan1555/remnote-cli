@@ -55,9 +55,12 @@ describe('command text output', () => {
     expect(withRems.output).toBe('Updated/Created: Child (ID: child-1)');
     withRems.executeSpy.mockRestore();
 
-    const withoutRems = await runTextCommand(['rem', 'update', 'rem-1', '--title', 'Renamed'], {
-      remIds: [],
-    });
+    const withoutRems = await runTextCommand(
+      ['rem', 'update', 'rem-1', '--content', 'Renamed', '--expected-text-hash', 'a'.repeat(64)],
+      {
+        remIds: [],
+      }
+    );
     expect(withoutRems.output).toBe('Updated note rem-1 (no Rems created)');
     withoutRems.executeSpy.mockRestore();
   });
@@ -72,16 +75,6 @@ describe('command text output', () => {
     );
     expect(insertResult.output).toBe('Updated/Created: Child (ID: child-1)');
     insertResult.executeSpy.mockRestore();
-
-    const replaceResult = await runTextCommand(
-      ['rem', 'children', 'replace', 'rem-1', '--content', 'Body'],
-      {
-        remIds: ['child-1'],
-        titles: ['Child'],
-      }
-    );
-    expect(replaceResult.output).toBe('Updated/Created: Child (ID: child-1)');
-    replaceResult.executeSpy.mockRestore();
 
     const tagResult = await runTextCommand(
       ['rem', 'tags', 'update', 'rem-1', '--add-tag-ids', 'tag-1'],

@@ -142,15 +142,6 @@ describe('local business dispatch', () => {
     expect(wire.open).not.toHaveBeenCalled();
   });
 
-  it('keeps metadata-only title and alias updates on their existing transaction path', async () => {
-    const plugin = wire.plugin as MockRemNotePlugin;
-    const rem = plugin.addTestRem('metadata', 'Old');
-    await client.execute('update_note', { remId: 'metadata', title: 'New', addAliases: ['Alias'] });
-    expect(rem.text).toEqual(['New']);
-    expect(await rem.getAliases()).toHaveLength(1);
-    expect(plugin.app.transaction).toHaveBeenCalledOnce();
-  });
-
   it.each([
     { addAliases: ['Added'] },
     { removeAliases: ['Existing'] },
@@ -175,24 +166,6 @@ describe('local business dispatch', () => {
     expect(rem.text).toEqual(['Old']);
     expect((await rem.getAliases()).map((alias) => alias.text)).toEqual([['Existing']]);
     expect(plugin.app.transaction).not.toHaveBeenCalled();
-  });
-
-  it('keeps metadata-only alias additions and removals without changing text', async () => {
-    const plugin = wire.plugin as MockRemNotePlugin;
-    const rem = plugin.addTestRem('metadata', 'Old');
-    rem.setAliasesMock([['Existing']]);
-    const textWrite = vi.spyOn(rem, 'setText');
-    expect(
-      await client.execute('update_note', {
-        remId: 'metadata',
-        addAliases: ['Added'],
-        removeAliases: ['Existing'],
-      })
-    ).toEqual({ titles: ['Old'], remIds: ['metadata'] });
-    expect(textWrite).not.toHaveBeenCalled();
-    expect(rem.text).toEqual(['Old']);
-    expect((await rem.getAliases()).map((alias) => alias.text)).toEqual([['Added']]);
-    expect(plugin.app.transaction).toHaveBeenCalledOnce();
   });
   it('uses one command connection for status, workflows and low-level calls', async () => {
     expect(await client.execute('get_status', {})).toMatchObject({

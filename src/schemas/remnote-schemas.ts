@@ -431,73 +431,11 @@ export const UpdateAnswerSchema = z
 
 export const UpdateNoteSchema = z
   .object({
-    remId: z.string().describe('The Rem ID to update'),
-    title: z
-      .string()
-      .optional()
-      .describe('New title (markdown supported, including exact references as [[id:<remId>]])'),
-    content: z
-      .string()
-      .optional()
-      .describe(
-        'Replace only this Rem own text and preserve children. Cannot combine with title or alias changes.'
-      ),
-    expectedTextHash: ExpectedTextHashSchema.optional(),
-    addAliases: AliasArraySchema.describe('Aliases to add if not already present'),
-    removeAliases: AliasArraySchema.describe('Aliases to remove by exact normalized match'),
+    remId: z.string().min(1),
+    content: z.string().describe('Replace only this Rem own text and preserve children'),
+    expectedTextHash: ExpectedTextHashSchema,
   })
-  .strict()
-  .superRefine((value, ctx) => {
-    if (value.content !== undefined && value.expectedTextHash === undefined)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['expectedTextHash'],
-        message: 'content requires expectedTextHash',
-      });
-    if (value.content !== undefined && value.title !== undefined)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['title'],
-        message: 'Use either title or content, not both',
-      });
-    for (const field of ['addAliases', 'removeAliases'] as const)
-      if (value.content !== undefined && value[field] !== undefined)
-        ctx.addIssue({
-          code: 'custom',
-          path: [field],
-          message: `content cannot be combined with ${field}; run separate commands`,
-        });
-    if (value.expectedTextHash !== undefined && value.content === undefined)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['expectedTextHash'],
-        message: 'expectedTextHash requires content',
-      });
-    if (
-      value.title === undefined &&
-      value.content === undefined &&
-      (value.addAliases?.length ?? 0) === 0 &&
-      (value.removeAliases?.length ?? 0) === 0
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          'remnote_update_note requires title, addAliases, or removeAliases, or content with expectedTextHash',
-      });
-    }
-
-    const additions = new Set((value.addAliases ?? []).map(normalizeAliasText));
-    const overlap = (value.removeAliases ?? [])
-      .map(normalizeAliasText)
-      .find((alias) => additions.has(alias));
-    if (overlap !== undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Alias cannot be both added and removed: ${overlap}`,
-        path: ['removeAliases'],
-      });
-    }
-  });
+  .strict();
 
 export const SetDocumentStatusSchema = z
   .object({
@@ -550,17 +488,6 @@ export const InsertChildrenSchema = z
     }
   });
 
-export const ReplaceChildrenSchema = z
-  .object({
-    parentRemId: z.string().describe('Parent Rem ID whose direct children will be replaced'),
-    content: z
-      .string()
-      .describe(
-        'Markdown content to use as replacement children; use [[id:<remId>]] for exact Rem references'
-      ),
-  })
-  .strict();
-
 export const UpdateTagsSchema = z
   .object({
     remId: z.string().describe('The Rem ID whose tags should change'),
@@ -572,42 +499,6 @@ export const UpdateTagsSchema = z
     message: 'remnote_update_tags requires addTagRemIds or removeTagRemIds',
     path: ['addTagRemIds'],
   });
-
-export const SetPropertyValueSchema = z.discriminatedUnion('kind', [
-  z
-    .object({
-      kind: z.literal('text'),
-      text: z
-        .string()
-        .describe(
-          'Plain text or markdown value to store in the property; use [[id:<remId>]] for exact Rem references'
-        ),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('rem_reference'),
-      remId: z
-        .string()
-        .min(1)
-        .describe('Referenced Rem ID; use this for select-option Rem IDs too'),
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('clear'),
-    })
-    .strict(),
-]);
-
-export const SetPropertySchema = z
-  .object({
-    remId: z.string().min(1).describe('The Rem ID whose tag property should be set'),
-    tagRemId: z.string().min(1).describe('Exact tag/table Rem ID that owns the property'),
-    propertyRemId: z.string().min(1).describe('Exact property Rem ID under the tag/table Rem'),
-    value: SetPropertyValueSchema.describe('Property value payload'),
-  })
-  .strict();
 
 export const AppendJournalSchema = z
   .object({

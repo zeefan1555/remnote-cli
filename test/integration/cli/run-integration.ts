@@ -21,7 +21,6 @@ import { readUpdateWorkflow } from './workflows/04-read-update.js';
 import { journalWorkflow } from './workflows/05-journal.js';
 import { errorCasesWorkflow } from './workflows/06-error-cases.js';
 import { readTableWorkflow } from './workflows/07-read-table.js';
-import { setPropertyWorkflow } from './workflows/08-set-property.js';
 import { mediaWorkflow } from './workflows/09-media.js';
 import { transactionsWorkflow } from './workflows/11-transactions.js';
 import {
@@ -404,7 +403,6 @@ async function main(): Promise<void> {
     { name: 'Journal', fn: journalWorkflow },
     { name: 'Error Cases', fn: errorCasesWorkflow },
     { name: 'Read Table', fn: readTableWorkflow },
-    { name: 'Set Property', fn: setPropertyWorkflow },
     { name: 'Managed Media', fn: mediaWorkflow },
   ];
 

@@ -14,10 +14,13 @@ const legacyPaths = new Map([
   ['search-by-tag', 'tag query'],
   ['list-children', 'rem children list'],
   ['insert-children', 'rem children insert'],
-  ['replace-children', 'rem children replace'],
+  ['replace-children', 'rem children insert'],
+  ['rem assert', 'rem verify scope'],
+  ['rem children replace', 'rem children insert'],
+  ['rem property set', 'sdk call'],
   ['move-note', 'rem move'],
   ['update-tags', 'rem tags update'],
-  ['set-property', 'rem property set'],
+  ['set-property', 'sdk call'],
   ['set-document-status', 'rem document status'],
   ['get-media', 'media get'],
   ['read-table', 'table read'],
@@ -81,7 +84,7 @@ inlinePatterns.push({
 async function files(directory) {
   const output = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (['.git', 'node_modules', 'dist', 'coverage'].includes(entry.name)) continue;
+    if (['.git', '.audit', 'node_modules', 'dist', 'coverage'].includes(entry.name)) continue;
     const path = join(directory, entry.name);
     if (entry.isDirectory()) output.push(...(await files(path)));
     else if (['.md', '.json', '.yaml', '.yml'].includes(extname(entry.name))) output.push(path);

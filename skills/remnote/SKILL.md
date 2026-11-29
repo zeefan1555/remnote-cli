@@ -86,7 +86,7 @@ remnote-cli rem read REM_ID --content-mode structured --depth 1 --child-limit 10
 remnote-cli rem read REM_ID OTHER_ID --content-mode none
 remnote-cli rem children list ROOT_ID
 remnote-cli rem inspect REM_ID --fields elements,markdown,tags,parent,portal,cards
-remnote-cli rem assert --file rules.json --strict
+remnote-cli rem verify scope --expect expectations.json
 remnote-cli rem inspect REM_ID --fields cards,rawCards
 remnote-cli table read --rem-id TABLE_ID
 remnote-cli sdk capabilities --status supported --mode read --text
@@ -102,8 +102,7 @@ snapshot is needed, and preserve `nextCursor` when it is false.
 
 `rem inspect` is the generic state read. One session can read many IDs and
 optional descendants. Code blocks are rich-text elements with `code:true`, not
-`rem.isCode`. `rem assert --file rules.json` checks generic JSON path rules,
-including `rems[*].field`. See [state verification](../../docs/guides/state-verification.md).
+`rem.isCode`. rem verify scope checks explicit scope expectations. See [state verification](../../docs/guides/state-verification.md).
 
 SDK group and method help comes from versioned facts shipped with the CLI, so it
 works while RemNote is closed. Execution checks the live catalog hash and support
@@ -139,8 +138,7 @@ can leave the outcome unknown. Read the exact Rem before retrying.
 ## Authorized writes
 
 Read [ADR 0003](../../docs/adr/0003-disable-unsafe-native-transactions.md). Native
-transactions are disabled. Atomic update, child replacement, and property writes
-remain unavailable. Additive create and insert commands keep recovery metadata
+transactions are disabled. Transaction-dependent commands are removed. Additive create and insert commands keep recovery metadata
 and known IDs on failure. They are not atomic and must not be replayed blindly.
 
 Use friendly commands when available:
@@ -165,9 +163,7 @@ remnote-cli todo complete
 remnote-cli todo reopen
 ```
 
-Preview-first commands need `--apply` for execution. Prefer additive
-`rem children insert`. `rem children replace` destroys child identities and
-requires `--allow-destructive`. Use stale-state guards where provided.
+Preview-first commands need `--apply` for execution. Use rem children insert to add children. Use stale-state guards where provided.
 
 ## Review card lifecycle
 

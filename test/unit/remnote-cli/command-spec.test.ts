@@ -62,10 +62,6 @@ describe('command specs', () => {
 
   it('centralizes bridge and risk policy', () => {
     const specs = buildCommandSpecs(program());
-    expect(commandSpec(specs, 'rem assert')).toMatchObject({
-      risk: 'read',
-      bridge: 'optional',
-    });
     expect(commandSpec(specs, 'rem move')).toMatchObject({
       risk: 'destructive',
       bridge: 'required',

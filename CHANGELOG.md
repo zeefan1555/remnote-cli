@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.39] - 2026-11-29
+
+- Remove transaction-dependent high-level writes and duplicate state verification commands.
+- Make command schemas expose constraints, enum choices, and destructive authorization.
+- Return text hashes in inspection and card queries. Verify Tag updates and journal direct tag changes.
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).

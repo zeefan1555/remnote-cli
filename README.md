@@ -49,7 +49,7 @@ Raw SDK: sdk
 
 Most note work uses `rem <action>`. Create review cards through `card create`;
 `rem create` is the generic Rem and note entry. Other examples include `rem read`,
-`rem search`, `rem children list`, `rem property set`, and guarded `rem delete`.
+`rem search`, `rem children list`, and guarded `rem delete`.
 SDK group and method help is available offline; execution still checks the live
 Bridge catalog.
 
@@ -363,8 +363,7 @@ If a command reports a knowledge-base mismatch, read the target from the live `s
 
 If a command reports `CLI port occupied`, run queued commands with `batch` or wait for the active command to finish. Do not stop an unknown process that uses the local listener.
 
-Metadata-only `rem update`, `rem children replace`, and `rem property set` retain the
-native transaction restriction. Content updates and native TODO status changes use
+Native transactions are disabled. Content updates and native TODO status changes use
 one SDK setter and exact readback instead. No command has a safe native abort path.
 Use a supported preview or follow command help. Do not retry a partial batch.
 

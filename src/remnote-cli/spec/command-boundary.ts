@@ -11,7 +11,6 @@ const LEGACY_PATHS = [
   ['search-by-tag', 'tag query'],
   ['list-children', 'rem children list'],
   ['inspect', 'rem inspect'],
-  ['assert', 'rem assert'],
   ['powerup get', 'rem powerup get'],
   ['context', 'rem context'],
   ['verify scope', 'rem verify scope'],
@@ -21,9 +20,7 @@ const LEGACY_PATHS = [
   ['insert-children', 'rem children insert'],
   ['move-note', 'rem move'],
   ['set-document-status', 'rem document status'],
-  ['replace-children', 'rem children replace'],
   ['update-tags', 'rem tags update'],
-  ['set-property', 'rem property set'],
   ['journal', 'journal append'],
   ['read-table', 'table read'],
 ] as const;

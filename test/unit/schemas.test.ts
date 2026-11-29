@@ -23,9 +23,7 @@ import {
   SetDocumentStatusSchema,
   DeleteRemSchema,
   InsertChildrenSchema,
-  ReplaceChildrenSchema,
   UpdateTagsSchema,
-  SetPropertySchema,
   AppendJournalSchema,
   ReadTableSchema,
 } from '../../src/schemas/remnote-schemas.js';
@@ -474,13 +472,10 @@ describe('UpdateNoteSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it('requires a lowercase raw text hash for content without changing metadata-only inputs', () => {
+  it('requires a lowercase raw text hash for every content update', () => {
     const input = { remId: 'question', content: 'New', expectedTextHash: 'a'.repeat(64) };
     expect(UpdateNoteSchema.parse(input)).toEqual(input);
-    expect(UpdateNoteSchema.parse({ remId: 'question', title: 'Title' })).toEqual({
-      remId: 'question',
-      title: 'Title',
-    });
+    expect(UpdateNoteSchema.safeParse({ remId: 'question', title: 'Title' }).success).toBe(false);
     for (const expectedTextHash of [undefined, 'A'.repeat(64), 'a'.repeat(63), 'no'])
       expect(UpdateNoteSchema.safeParse({ ...input, expectedTextHash }).success).toBe(false);
     expect(UpdateNoteSchema.safeParse({ ...input, title: 'Other' }).success).toBe(false);
@@ -506,68 +501,6 @@ describe('UpdateNoteSchema', () => {
     expect(UpdateAnswerSchema.safeParse({ ...input, content: [{ rem: 'target' }] }).success).toBe(
       false
     );
-  });
-  it('should validate title update fields', () => {
-    const result = UpdateNoteSchema.parse({ remId: 'rem-456', title: 'New Title' });
-    expect(result.remId).toBe('rem-456');
-    expect(result.title).toBe('New Title');
-  });
-
-  it('should accept exact reference tokens in title strings', () => {
-    const result = UpdateNoteSchema.parse({
-      remId: 'rem-456',
-      title: 'New [[id:target-rem-id]]',
-    });
-
-    expect(result.title).toBe('New [[id:target-rem-id]]');
-  });
-
-  it('should accept alias-only updates with Unicode values', () => {
-    const result = UpdateNoteSchema.parse({
-      remId: 'rem-456',
-      addAliases: ['İstanbul', '日本語'],
-      removeAliases: ['Old Alias'],
-    });
-
-    expect(result.addAliases).toEqual(['İstanbul', '日本語']);
-    expect(result.removeAliases).toEqual(['Old Alias']);
-  });
-
-  it('should reject missing update operations', () => {
-    expect(() => UpdateNoteSchema.parse({ remId: 'rem-456' })).toThrow(
-      'remnote_update_note requires title, addAliases, or removeAliases'
-    );
-  });
-
-  it('should reject overlapping normalized alias operations', () => {
-    expect(() =>
-      UpdateNoteSchema.parse({
-        remId: 'rem-456',
-        addAliases: ['Same   Alias'],
-        removeAliases: [' Same Alias '],
-      })
-    ).toThrow('Alias cannot be both added and removed: Same Alias');
-  });
-
-  it('should reject invalid alias update payloads', () => {
-    expect(() => UpdateNoteSchema.parse({ remId: 'rem-456', addAliases: [''] })).toThrow(
-      'Aliases must not be empty after whitespace normalization'
-    );
-    expect(() => UpdateNoteSchema.parse({ remId: 'rem-456', removeAliases: [1] })).toThrow();
-  });
-
-  it('should reject old mixed update fields', () => {
-    expect(() =>
-      UpdateNoteSchema.parse({
-        remId: 'rem-456',
-        title: 'New Title',
-        appendContent: 'Append',
-      })
-    ).toThrow();
-  });
-
-  it('should reject missing remId', () => {
-    expect(() => UpdateNoteSchema.parse({ title: 'New Title' })).toThrow();
   });
 });
 
@@ -704,26 +637,6 @@ describe('InsertChildrenSchema', () => {
   });
 });
 
-describe('ReplaceChildrenSchema', () => {
-  it('should validate replacement content', () => {
-    expect(
-      ReplaceChildrenSchema.parse({
-        parentRemId: 'parent',
-        content: 'Replacement body',
-      })
-    ).toEqual({ parentRemId: 'parent', content: 'Replacement body' });
-  });
-
-  it('should accept exact reference tokens in replacement content', () => {
-    const result = ReplaceChildrenSchema.parse({
-      parentRemId: 'parent',
-      content: 'Replacement [[id:target-rem-id]]',
-    });
-
-    expect(result.content).toBe('Replacement [[id:target-rem-id]]');
-  });
-});
-
 describe('UpdateTagsSchema', () => {
   it('should validate exact ID tag updates', () => {
     expect(
@@ -739,79 +652,6 @@ describe('UpdateTagsSchema', () => {
     expect(() => UpdateTagsSchema.parse({ remId: 'note' })).toThrow(
       'remnote_update_tags requires addTagRemIds or removeTagRemIds'
     );
-  });
-});
-
-describe('SetPropertySchema', () => {
-  it('should validate text property writes', () => {
-    expect(
-      SetPropertySchema.parse({
-        remId: 'note',
-        tagRemId: 'tag',
-        propertyRemId: 'property',
-        value: { kind: 'text', text: 'People' },
-      })
-    ).toEqual({
-      remId: 'note',
-      tagRemId: 'tag',
-      propertyRemId: 'property',
-      value: { kind: 'text', text: 'People' },
-    });
-  });
-
-  it('should accept exact reference tokens in text property values', () => {
-    const result = SetPropertySchema.parse({
-      remId: 'note',
-      tagRemId: 'tag',
-      propertyRemId: 'property',
-      value: { kind: 'text', text: 'See [[id:target-rem-id]]' },
-    });
-
-    expect(result.value).toEqual({ kind: 'text', text: 'See [[id:target-rem-id]]' });
-  });
-
-  it('should validate Rem reference property writes', () => {
-    expect(
-      SetPropertySchema.parse({
-        remId: 'note',
-        tagRemId: 'tag',
-        propertyRemId: 'property',
-        value: { kind: 'rem_reference', remId: 'option-rem-id' },
-      }).value
-    ).toEqual({ kind: 'rem_reference', remId: 'option-rem-id' });
-  });
-
-  it('should validate property clearing', () => {
-    expect(
-      SetPropertySchema.parse({
-        remId: 'note',
-        tagRemId: 'tag',
-        propertyRemId: 'property',
-        value: { kind: 'clear' },
-      }).value
-    ).toEqual({ kind: 'clear' });
-  });
-
-  it('should reject unknown property value kinds', () => {
-    expect(() =>
-      SetPropertySchema.parse({
-        remId: 'note',
-        tagRemId: 'tag',
-        propertyRemId: 'property',
-        value: { kind: 'select_option', optionRemId: 'option' },
-      })
-    ).toThrow();
-  });
-
-  it('should reject empty exact IDs', () => {
-    expect(() =>
-      SetPropertySchema.parse({
-        remId: '',
-        tagRemId: 'tag',
-        propertyRemId: 'property',
-        value: { kind: 'text', text: 'People' },
-      })
-    ).toThrow();
   });
 });
 
