@@ -218,7 +218,9 @@ remnote-cli card update CARD_REM_ID \
 Exact-ID references continue to use `[[id:<remId>]]`. Use `rem update` for a
 normal Rem or `card update` for a card question or existing answer. Use the
 exact-ID form whenever the reference must show a specific card or Rem's content;
-an alias preview shows the alias text rather than the target card title.
+an alias preview shows the alias text rather than the target card title. When a
+question's title is too long, reference its exact concise answer or definition
+Rem instead of the question root.
 
 ## tag create
 

@@ -14,7 +14,8 @@ From release 0.1.30 onward, versions follow the project's
   native aliases. Alias text can then be referenced from `rem update` or
   `card update` content with `[[Alias]]`, while the existing exact-ID
   `[[id:<remId>]]` form remains unchanged and should be used when a reference
-  must expose the target card's content instead of the alias text.
+  must expose the target card's content instead of the alias text. For a long
+  question, target its concise answer or definition Rem directly.
 
 ## [0.1.39] - 2026-11-29
 

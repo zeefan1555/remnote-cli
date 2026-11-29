@@ -26,6 +26,9 @@ describe('rem alias commands', () => {
     expect(ensure.stdout).toContain(
       'When the reference must show a specific card or Rem, use exact [[id:<remId>]]'
     );
+    expect(ensure.stdout).toContain(
+      'reference its exact concise answer/definition Rem rather than the question root'
+    );
 
     const list = await runCliForTest(['rem', 'alias', 'list', '--help']);
     expect(list.exitCode).toBe(0);

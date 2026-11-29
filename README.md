@@ -206,7 +206,9 @@ creates and verifies a missing one without replacing the target. After the alias
 exists, write it in ordinary content with `[[Delta]]` through `rem update` or
 `card update`. RemNote previews an alias as the alias text, not as the target
 card title. When the reference must expose a specific card's content, use the
-exact form `[[id:<remId>]]` through the same update commands.
+exact form `[[id:<remId>]]` through the same update commands. If the question
+title is too long, reference its exact concise answer or definition Rem instead
+of the question root.
 
 ## Gather bounded context
 

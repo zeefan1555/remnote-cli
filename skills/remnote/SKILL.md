@@ -152,7 +152,8 @@ exact Rem and verifies alias-text readback. Alias text has no synthetic Rem ID.
 After ensuring an alias, reference it from `rem update` or `card update` content
 as `[[Alias]]`. RemNote previews the alias text rather than the target card
 title; when the specific card content must remain visible, use exact
-`[[id:<remId>]]` through the update commands instead.
+`[[id:<remId>]]` through the update commands instead. If the question is long,
+target its concise answer or definition Rem rather than the question root.
 
 Read `schema PATH` for conditional groups, enum choices, and destructive
 authorization. Exact-target deletion has no --allow-destructive option.
