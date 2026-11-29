@@ -150,7 +150,9 @@ requires the exact expected final set. A failed write or readback is unknown.
 `rem alias ensure` idempotently reuses or creates a short native alias on one
 exact Rem and verifies alias-text readback. Alias text has no synthetic Rem ID.
 After ensuring an alias, reference it from `rem update` or `card update` content
-as `[[Alias]]`; continue to use `[[id:<remId>]]` for exact-ID references.
+as `[[Alias]]`. RemNote previews the alias text rather than the target card
+title; when the specific card content must remain visible, use exact
+`[[id:<remId>]]` through the update commands instead.
 
 Read `schema PATH` for conditional groups, enum choices, and destructive
 authorization. Exact-target deletion has no --allow-destructive option.

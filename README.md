@@ -204,7 +204,9 @@ remnote-cli rem alias list TARGET_REM_ID
 `rem alias ensure` is idempotent: it reuses an existing normalized alias or
 creates and verifies a missing one without replacing the target. After the alias
 exists, write it in ordinary content with `[[Delta]]` through `rem update` or
-`card update`. Exact-ID references continue to use `[[id:<remId>]]`.
+`card update`. RemNote previews an alias as the alias text, not as the target
+card title. When the reference must expose a specific card's content, use the
+exact form `[[id:<remId>]]` through the same update commands.
 
 ## Gather bounded context
 

@@ -23,6 +23,9 @@ describe('rem alias commands', () => {
     expect(ensure.exitCode).toBe(0);
     expect(ensure.stdout).toContain('remnote-cli rem alias ensure TARGET_REM_ID Delta');
     expect(ensure.stdout).toContain('Reference an ensured alias from content with [[Alias]]');
+    expect(ensure.stdout).toContain(
+      'When the reference must show a specific card or Rem, use exact [[id:<remId>]]'
+    );
 
     const list = await runCliForTest(['rem', 'alias', 'list', '--help']);
     expect(list.exitCode).toBe(0);
