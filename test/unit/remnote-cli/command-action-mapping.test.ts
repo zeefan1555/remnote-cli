@@ -172,6 +172,7 @@ describe('command bridge action mapping', () => {
       descendants: 1,
       fields: [
         'text',
+        'textHash',
         'backText',
         'cards',
         'rawCards',

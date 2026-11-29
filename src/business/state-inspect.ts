@@ -14,6 +14,7 @@ import { wrapReadRem } from './read-session.js';
 const DEFAULT_INSPECT_FIELDS = [
   'type',
   'text',
+  'textHash',
   'backText',
   'elements',
   'markdown',
@@ -158,6 +159,7 @@ export interface InspectedRem extends Partial<Record<NativeFlagField, boolean | 
   missing?: boolean;
   type?: string | null;
   text?: unknown;
+  textHash?: string | null;
   backText?: unknown;
   elements?: { text: RichTextElementSummary; backText: RichTextElementSummary } | null;
   markdown?: string | null;
@@ -545,6 +547,17 @@ export async function inspectState(
           } catch (error) {
             fail('type', error);
             out.type = null;
+          }
+        })()
+      );
+    if (fields.has('textHash'))
+      tasks.push(
+        (async () => {
+          try {
+            out.textHash = await contentHash(rem.text);
+          } catch (error) {
+            fail('textHash', error);
+            out.textHash = null;
           }
         })()
       );

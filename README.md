@@ -232,6 +232,8 @@ Rules can compare exact fields, counts, hashes, and nested values. Without `--st
 
 ### Replace existing Rem text
 
+`rem inspect` and `card query` return `textHash` for guarded text updates.
+
 `rem update --content` replaces an ordinary Rem's own text and preserves children.
 Use `card update` for the question or one existing answer of a native card.
 

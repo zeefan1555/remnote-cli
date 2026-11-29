@@ -460,7 +460,7 @@ remnote-cli rem inspect --from-file ids.txt --descendants 1
 | `--fields <list>` | all | Comma-separated fields to fetch and return |
 | `--summary` | off | Omit `text`, `backText`, and markdown unless `--fields` is set |
 
-`id` is always returned. Field names: `type`, `text`, `backText`, `elements`, `markdown`,
+`id` is always returned. Field names: `type`, `text`, `textHash`, `backText`, `elements`, `markdown`,
 `isCardItem`, `hasCardStructure`, `practiceDirection`, `enablePractice`, `cards`, `tags`,
 `parent`, `children`, `aliases`, `sources`, `portal`, `rawCards`, `isDocument`, `isFolder`,
 `isTable`, `isProperty`, `isPowerup`, `isPowerupSlot`, `isPowerupProperty`,
@@ -480,7 +480,8 @@ repetition history, so a due-date-only change does not change it.
 `rawCards[]` has `id`, `remId`, `type`, `createdAt`, `repetitionHistory`,
 `nextRepetitionTime`, `lastRepetitionTime`, and `timesWrongInRow`. Unavailable facts
 are `null`. Request `--fields cards,rawCards` to read the same review facts protected
-by content updates. `cards[].hash` is not a Rem text hash.
+by content updates. `cards[].hash` is not a Rem text hash. `textHash` is the hash of raw rich text
+and is returned by default, including in `card query` for questions and descendants.
 
 `portal` is present for a portal Rem or a Rem carrying powerup `sp`. `query` is slot `q`
 and `filter` is slot `f` (search-portal queries and table filters). A recognized

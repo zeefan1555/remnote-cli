@@ -100,7 +100,8 @@ navigation and Markdown for presentation. Increase bounds only when needed.
 and requires `--all`. Require `data.paging.complete=true` when the whole
 snapshot is needed, and preserve `nextCursor` when it is false.
 
-`rem inspect` is the generic state read. One session can read many IDs and
+`rem inspect` is the generic state read. Its default `textHash` and the hashes
+from `card query` feed `--expected-text-hash` for content updates. One session can read many IDs and
 optional descendants. Code blocks are rich-text elements with `code:true`, not
 `rem.isCode`. rem verify scope checks explicit scope expectations. See [state verification](../../docs/guides/state-verification.md).
 

@@ -245,6 +245,7 @@ async function inspectCard(
     descendants,
     fields: [
       'text',
+      'textHash',
       'backText',
       'cards',
       'rawCards',
