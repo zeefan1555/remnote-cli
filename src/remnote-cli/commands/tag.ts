@@ -102,29 +102,43 @@ export function registerTagCommands(
 
   catalog
     .action(parent, 'update <tag-id>', {
-      description: 'Rename one exact Tag Rem',
+      description: 'Change one Tag title, parent, or kind and verify readback',
+      constraints: [{ type: 'exactly-one-of', groups: [['title'], ['parentId'], ['kind']] }],
       risk: 'write',
       bridge: 'required',
     })
-    .requiredOption('--title <text>', 'New Tag title')
+    .option('--title <text>', 'New Tag title')
+    .option('--parent-id <id>', 'New parent Rem ID')
+    .addOption(new Option('--kind <kind>', 'New Tag kind').choices(['concept', 'folder']))
     .option('--expected-title <text>', 'Require this exact current title')
-    .action(async (tagId: string, opts: { title: string; expectedTitle?: string }) => {
-      const format: OutputFormat = program.opts().text ? 'text' : 'json';
-      const client = createCommandClient(program);
-      try {
-        const result = await client.execute('update_tag', {
-          remId: tagId,
-          title: opts.title,
-          ...(opts.expectedTitle === undefined ? {} : { expectedTitle: opts.expectedTitle }),
-        });
-        emit(
-          program,
-          formatResult(result, format, () => `Renamed Tag ${tagId} to ${opts.title}.`)
-        );
-      } finally {
-        await client.close();
+    .action(
+      async (
+        tagId: string,
+        opts: { title?: string; parentId?: string; kind?: TagKind; expectedTitle?: string }
+      ) => {
+        const format: OutputFormat = program.opts().text ? 'text' : 'json';
+        const client = createCommandClient(program);
+        try {
+          const result = await client.execute('update_tag', {
+            remId: tagId,
+            ...(opts.title === undefined ? {} : { title: opts.title }),
+            ...(opts.parentId === undefined ? {} : { parentId: opts.parentId }),
+            ...(opts.kind === undefined ? {} : { kind: opts.kind }),
+            ...(opts.expectedTitle === undefined ? {} : { expectedTitle: opts.expectedTitle }),
+          });
+          emit(
+            program,
+            formatResult(result, format, () =>
+              opts.title === undefined
+                ? `Updated Tag ${tagId}.`
+                : `Renamed Tag ${tagId} to ${opts.title}.`
+            )
+          );
+        } finally {
+          await client.close();
+        }
       }
-    });
+    );
 
   const query = registerCommonSearchOptions(
     catalog.action(parent, 'query', {

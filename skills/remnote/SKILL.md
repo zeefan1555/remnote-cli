@@ -142,6 +142,13 @@ Read [ADR 0003](../../docs/adr/0003-disable-unsafe-native-transactions.md). Nati
 transactions are disabled. Transaction-dependent commands are removed. Additive create and insert commands keep recovery metadata
 and known IDs on failure. They are not atomic and must not be replayed blindly.
 
+`tag update` changes exactly one title, parent, or kind per call. Its readback
+preserves identity and children. `rem tags update` journals direct tags and
+requires the exact expected final set. A failed write or readback is unknown.
+
+Read `schema PATH` for conditional groups, enum choices, and destructive
+authorization. Exact-target deletion has no --allow-destructive option.
+
 Use friendly commands when available:
 
 ```bash

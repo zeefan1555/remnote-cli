@@ -12,10 +12,69 @@ function specs() {
 }
 
 describe('command constraints and authorization', () => {
+  it.each([
+    ['--parent-id', 'parent', { parentId: 'parent' }],
+    ['--kind', 'folder', { kind: 'folder' }],
+    ['--kind', 'concept', { kind: 'concept' }],
+  ] as const)('maps Tag property update %s', async (flag, value, payload) => {
+    const execute = vi
+      .spyOn(DirectClient.prototype, 'execute')
+      .mockResolvedValue({ status: 'verified' });
+    const result = await runCliForTest([
+      'tag',
+      'update',
+      'tag',
+      flag,
+      value,
+      '--expected-title',
+      'Old',
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(execute).toHaveBeenCalledWith('update_tag', {
+      remId: 'tag',
+      ...payload,
+      expectedTitle: 'Old',
+    });
+  });
+
+  it.each(['--expect', '--strict'])(
+    'rejects removed inspect option %s before execution',
+    async (flag) => {
+      const execute = vi.spyOn(DirectClient.prototype, 'execute');
+      const result = await runCliForTest([
+        'rem',
+        'inspect',
+        'rem',
+        flag,
+        ...(flag === '--expect' ? ['file.json'] : []),
+      ]);
+      expect(result.exitCode).toBe(2);
+      expect(execute).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['rem', 'card', 'tag'])(
+    'executes exact-target %s deletion without a flag',
+    async (domain) => {
+      vi.spyOn(DirectClient.prototype, 'execute').mockImplementation(async function (
+        this: DirectClient,
+        action
+      ) {
+        expect(this.allowsDestructive()).toBe(true);
+        if (action === 'inspect_state')
+          return { complete: true, rems: [{ id: 'target', cards: [{ id: 'card' }] }] };
+        return { remId: 'target', title: 'Target', dryRun: false };
+      });
+      const result = await runCliForTest([domain, 'delete', 'target']);
+      expect(result.exitCode).toBe(0);
+    }
+  );
+
   it('exposes executable conditional requirements in schemas', () => {
     const commands = specs();
     for (const [path, type, groups] of [
       ['tag query', 'exactly-one-of', [['tagId'], ['remId']]],
+      ['tag update', 'exactly-one-of', [['title'], ['parentId'], ['kind']]],
       ['card update', 'exactly-one-of', [['question'], ['answerRemId', 'answer']]],
       ['rem tags update', 'at-least-one-of', [['addTagIds'], ['removeTagIds']]],
     ] as const) {
@@ -48,6 +107,9 @@ describe('command constraints and authorization', () => {
   });
 
   it.each([
+    ['tag', 'update', 'tag'],
+    ['tag', 'update', 'tag', '--title', 'New', '--parent-id', 'parent'],
+    ['tag', 'update', 'tag', '--title', 'New', '--kind', 'concept'],
     ['tag', 'query'],
     ['tag', 'query', '--tag-id', 'tag', '--rem-id', 'rem'],
     ['card', 'update', 'card', '--expected-text-hash', 'a'.repeat(64)],
@@ -105,6 +167,7 @@ describe('command constraints and authorization', () => {
     const commands = specs();
     for (const [path, property, values] of [
       ['tag create', 'kind', ['concept', 'folder']],
+      ['tag update', 'kind', ['concept', 'folder']],
       ['tag query', 'resultMode', ['context', 'tagged']],
       ['rem search', 'contentMode', ['none', 'markdown', 'structured']],
       ['rem search', 'view', ['compact', 'standard', 'full']],

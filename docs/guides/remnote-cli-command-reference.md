@@ -126,6 +126,7 @@ remnote-cli rem create [title] [options]
 
 | Option                  | Default | Description                                          |
 | ----------------------- | ------- | ---------------------------------------------------- |
+| `--title <text>`        | none    | Note title                                           |
 | `-c, --content <text>`  | none    | Initial content (markdown supported)                 |
 | `--content-file <path>` | none    | Read initial content from UTF-8 file (`-` for stdin) |
 | `--parent-id <id>`      | none    | Parent Rem ID                                        |
@@ -209,13 +210,22 @@ the returned recovery key and known Rem ID instead of retrying blindly.
 
 ## tag update
 
-Rename one exact Tag Rem without replacing its children or identity.
+Change one exact Tag title, parent, or kind without replacing children or identity.
 
 ```bash
 remnote-cli tag update <tag-id> --title <text> [--expected-title <text>]
 ```
 
-The update uses the normal Rem metadata path and preserves the native Rem ID.
+Exactly one of --title, --parent-id, and --kind is required per call. The target
+must be a Tag. Each update preserves its native ID and child subtree, reads back
+the changed property, and verifies the other properties. --expected-title is an
+optional stale-target guard. A failed readback is an unknown outcome.
+
+```bash
+remnote-cli tag update TAG_ID --parent-id PARENT_ID
+remnote-cli tag update TAG_ID --kind folder
+remnote-cli tag update TAG_ID --kind concept
+```
 
 ## tag delete
 
@@ -240,6 +250,7 @@ remnote-cli card create --content <text> [options]
 | Option                 | Default | Description                                      |
 | ---------------------- | ------- | ------------------------------------------------ |
 | `--content <text>`     | required | RemNote official card text                       |
+| `--title <text>`       | none    | Optional parent Rem title                        |
 | `--parent-id <id>`     | none    | Parent Rem ID                                    |
 | `--tag-ids <id...>`    | none    | Exact tag Rem IDs to add                         |
 | `--kb-id <id>`         | none    | Require this exact active knowledge base         |
@@ -390,7 +401,8 @@ Use `--result-mode tagged` to return directly tagged Rems instead of the default
 Use `--cursor <cursor>` to continue a previous tag query page. SDK calls use a fixed
 15-second default deadline; the former `--timeout-ms` transport option is not accepted.
 
-`--tag-id` and `--rem-id` are exact selectors and are mutually exclusive. Tag names, `#name` inputs, and aliases are not accepted; exact IDs avoid
+`--tag-id` and `--rem-id` are exact selectors and are mutually exclusive. In Rem mode, --view and --kb-id are the relevant options. Explicit Tag search and
+pagination options are rejected. Tag names, `#name` inputs, and aliases are not accepted; exact IDs avoid
 ambiguity from duplicate names, renamed tags, and aliases.
 
 Examples:
@@ -649,7 +661,9 @@ remnote-cli rem update <rem-id> [options]
 | ---------------------------- | ------- | ------------------------------------------------------------ |
 | `--content <text\|->`        | none    | Replace own text with Markdown/native references; `-` reads UTF-8 stdin |
 
-Both --content and --expected-text-hash are required. Obtain textHash from rem inspect.
+| `--expected-text-hash <sha256>` | required | SHA-256 of current raw rich text, 64 lowercase hex characters |
+
+Both `--content` and `--expected-text-hash` are required. Obtain `textHash` from `rem inspect`.
 Hash the raw rich text, not the rendered title or Markdown.
 
 Content updates compare that hash before writing, parse Markdown and native
@@ -689,6 +703,7 @@ remnote-cli rem document status <rem-id> --no-document --apply
 | `--document`                    | none    | Mark the Rem as a document                                    |
 | `--no-document`                 | none    | Remove document status from the Rem                           |
 | `--apply`                       | false   | Perform the change instead of dry-run preview                 |
+| `--expected-old-rem-type <type>` | none    | Reject stale context before changing document status          |
 
 Accepted `--expected-old-rem-type` values: `folder`, `document`, `dailyDocument`, `concept`, `descriptor`, `portal`, `text`.
 
@@ -778,6 +793,7 @@ remnote-cli rem move <rem-id> --new-parent-rem-id <parent-rem-id> --expected-old
 | `--position <position>`        | `last`  | `first`, `last`, `before`, or `after`        |
 | `--sibling-rem-id <id>`        | none    | Required for `before` and `after`            |
 | `--apply`                      | false   | Perform the move instead of dry-run preview  |
+| `--expected-old-parent-rem-id` | none    | Reject stale parent context before moving    |
 | `--ancestor-depth <n>`         | `0`     | Parent Rems to include before/after the move |
 
 ## rem tags update
@@ -794,6 +810,13 @@ remnote-cli rem tags update <rem-id> --remove-tag-ids <tag-rem-id...> --allow-de
 | `--add-tag-ids <tag-rem-id...>` | none | Exact Tag Rem IDs to attach |
 | `--remove-tag-ids <tag-rem-id...>` | none | Exact Tag Rem IDs to detach |
 | `--allow-destructive` | false | Required when removing associations |
+
+At least one of --add-tag-ids and --remove-tag-ids is required. The command journals
+the current direct tag IDs and expected final set before any mutation. It adds
+then removes the requested associations, reads the target again, and requires
+the exact expected set. The verified receipt includes status, beforeTagIds,
+tagIds, and verification.directTags. A failed setter or readback reports
+unknown_outcome with a recovery key and known IDs. No rollback or replay occurs.
 
 Use exact IDs for production tagging workflows. Name-based tag mutation is intentionally not exposed.
 Adding associations is additive. Removing associations is destructive and requires `--allow-destructive`.
@@ -904,6 +927,7 @@ The committed generated artifact is
 | CLI | Local business action |
 |-----|-----------------------|
 | `rem context --request <path or ->` | `inspectMany` |
+| `rem verify scope --expect <path or -> [--summary]` | `verifyScope` |
 
 [Read receipts](read-receipts.md) documents every selector, check, and receipt field.
 Leaf `--help` includes request examples and schemas.

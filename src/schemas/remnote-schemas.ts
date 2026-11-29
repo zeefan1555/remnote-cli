@@ -130,10 +130,18 @@ export const UpdateTagSchema = z
       .refine((value) => value.trim().length > 0, {
         message: 'Tag title must not be empty',
       })
+      .optional()
       .describe('New Tag title'),
+    parentId: z.string().min(1).optional().describe('New parent Rem ID'),
+    kind: z.enum(['concept', 'folder']).optional().describe('New Tag kind'),
     expectedTitle: z.string().optional().describe('Require this exact current title'),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      [value.title, value.parentId, value.kind].filter((field) => field !== undefined).length === 1,
+    { message: 'Provide exactly one of title, parentId, or kind' }
+  );
 
 export const DeleteTagSchema = z
   .object({

@@ -141,7 +141,10 @@ remnote-cli schema sdk rem
 
 Every command is registered through one command catalog. Its Commander instance
 and schema projection come from that registration, so schema and help cannot
-drift. See [Command schema](docs/guides/command-schema.md).
+drift. Input schemas include conditional groups and enum choices. Exact-target deletion
+has destructive risk but does not expose --allow-destructive. The default
+`schema --tree` omits raw SDK commands. Use `schema sdk --tree` for those.
+See [Command schema](docs/guides/command-schema.md).
 
 See [Doctor](docs/guides/doctor.md) for status meanings and offline behavior.
 
@@ -365,7 +368,9 @@ If a command reports a knowledge-base mismatch, read the target from the live `s
 
 If a command reports `CLI port occupied`, run queued commands with `batch` or wait for the active command to finish. Do not stop an unknown process that uses the local listener.
 
-Native transactions are disabled. Content updates and native TODO status changes use
+Native transactions are disabled. Tag updates change one title, parent, or kind
+and verify identity and children. Direct tag associations are journaled and
+verified as an exact set. Content updates and native TODO status changes use
 one SDK setter and exact readback instead. No command has a safe native abort path.
 Use a supported preview or follow command help. Do not retry a partial batch.
 

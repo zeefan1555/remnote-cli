@@ -62,6 +62,56 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 describe('local business dispatch', () => {
+  it('feeds card query hashes directly into question and answer updates', async () => {
+    const plugin = wire.plugin as MockRemNotePlugin;
+    const question = plugin.addTestRem('question', 'Question');
+    const answer = plugin.addTestRem('answer', 'Answer');
+    await answer.setParent(question);
+    answer.setIsCardItemMock(true);
+    question.setCardsMock([new MockCard('native-card', 'question', 'forward', 1, [], 40, 0, 20)]);
+    async function command(argv: string[]) {
+      const runtime = createBufferedRuntime('json');
+      const code = await runProgram(
+        createProgram('test', runtime),
+        ['node', 'remnote-cli', ...argv],
+        runtime
+      );
+      expect(code, runtime.stderr()).toBe(0);
+      return JSON.parse(runtime.stdout()).data;
+    }
+    const query = await command(['card', 'query', 'question']);
+    const hashes = new Map<string, string>(
+      query.rems.map((rem: { id: string; textHash: string }) => [rem.id, rem.textHash])
+    );
+    expect(hashes.get('question')).toBe(await contentHash(question.text));
+    expect(hashes.get('answer')).toBe(await contentHash(answer.text));
+    const questionUpdate = await command([
+      'card',
+      'update',
+      'question',
+      '--question',
+      'New question',
+      '--expected-text-hash',
+      hashes.get('question')!,
+    ]);
+    const answerUpdate = await command([
+      'card',
+      'update',
+      'question',
+      '--answer-rem-id',
+      'answer',
+      '--answer',
+      'New answer',
+      '--expected-text-hash',
+      hashes.get('answer')!,
+    ]);
+    expect(questionUpdate).toMatchObject({ status: 'verified', cardIds: ['native-card'] });
+    expect(answerUpdate).toMatchObject({ status: 'verified', cardIds: ['native-card'] });
+    expect(question.text).toEqual(['New question']);
+    expect(answer.text).toEqual(['New answer']);
+    expect(plugin.app.transaction).not.toHaveBeenCalled();
+  });
+
   it('runs question and answer content updates through schema dispatch and existing inspect facts', async () => {
     const plugin = wire.plugin as MockRemNotePlugin;
     const question = plugin.addTestRem('question', 'Old question');
