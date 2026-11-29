@@ -10,6 +10,7 @@ import type {
   PluginRem,
   PluginCardType,
   RepetitionStatusInterface,
+  SetRemType,
 } from '@remnote/plugin-sdk';
 import { RemType, BuiltInPowerupCodes } from './sdk-constants.generated.js';
 import {
@@ -46,6 +47,32 @@ export interface CreateNoteParams {
   tagRemIds?: string[];
   asDocument?: boolean;
   aliases?: string[];
+}
+
+export type TagKind = 'concept' | 'folder';
+
+export interface CreateTagParams {
+  title: string;
+  parentId?: string;
+  kind?: TagKind;
+}
+
+export interface CreateTagResult {
+  remIds: string[];
+  titles: string[];
+  kind: TagKind;
+}
+
+export interface UpdateTagParams {
+  remId: string;
+  title: string;
+  expectedTitle?: string;
+}
+
+export interface DeleteTagParams {
+  remId: string;
+  dryRun?: boolean;
+  expectedTitle?: string;
 }
 
 export interface AppendJournalParams {
@@ -3339,6 +3366,110 @@ export class RemAdapter {
    */
   async createCard(params: CreateNoteParams): Promise<{ remIds: string[]; titles: string[] }> {
     return await this.createNote(params, undefined, true);
+  }
+
+  async createTag(params: CreateTagParams): Promise<CreateTagResult> {
+    this.assertWriteEnabled();
+    const title = this.requireString(params.title, 'title');
+    if (!title.trim()) throw new Error('title must not be empty');
+    const parentId =
+      params.parentId === undefined
+        ? undefined
+        : this.requireNonEmptyString(params.parentId, 'parentId');
+    const kind = params.kind ?? 'concept';
+    if (kind !== 'concept' && kind !== 'folder') throw new Error('kind must be concept or folder');
+    const preparedTitle = await this.prepareMarkdownIdReferenceTokens(title);
+
+    return await this.runJournaledWrite('additive', 'create_tag', params, async (remember) => {
+      if (parentId) await remember([parentId]);
+      const created = await this.createSingleRemWithPreparedMarkdown(
+        preparedTitle,
+        parentId,
+        undefined,
+        remember
+      );
+      this.assertWriteEnabled();
+      if (kind === 'folder') await created.setIsFolder(true);
+      else await created.setType(RemType.CONCEPT as unknown as SetRemType);
+
+      const written = await this.plugin.rem.findOne(created._id);
+      if (!written) throw new Error(`Created Tag disappeared: ${created._id}`);
+      const verified =
+        kind === 'folder' ? await written.isFolder() : written.type === RemType.CONCEPT;
+      if (!verified)
+        throw new Error(
+          `Created Tag type verification failed: expected ${kind} for ${created._id}`
+        );
+      return { remIds: [created._id], titles: [title], kind };
+    });
+  }
+
+  private async requireTagRem(
+    remId: string
+  ): Promise<{ rem: PluginRem; kind: TagKind; title: string }> {
+    const rem = await this.plugin.rem.findOne(remId);
+    if (!rem) throw new Error(`Tag not found: ${remId}`);
+    const remType = await this.classifyRem(rem);
+    if (remType !== 'concept' && remType !== 'folder')
+      throw new CliFailure('conflict', 'not_a_tag', `Rem ${remId} is ${remType}, not a Tag`);
+    const { title } = await this.getTitleAndDetail(rem);
+    return { rem, kind: remType, title };
+  }
+
+  async updateTag(params: UpdateTagParams): Promise<{ remIds: string[]; titles: string[] }> {
+    this.assertWriteEnabled();
+    const remId = this.requireNonEmptyString(params.remId, 'remId');
+    const title = this.requireNonEmptyString(params.title, 'title');
+    const expectedTitle =
+      params.expectedTitle === undefined
+        ? undefined
+        : this.requireString(params.expectedTitle, 'expectedTitle');
+    const target = await this.requireTagRem(remId);
+    if (expectedTitle !== undefined && target.title !== expectedTitle)
+      throw new CliFailure(
+        'conflict',
+        'title_mismatch',
+        'Current Tag title does not match expectedTitle'
+      );
+
+    const [parentBefore, childrenBefore] = await Promise.all([
+      target.rem.getParentRem(),
+      target.rem.getChildrenRem(),
+    ]);
+    const parentBeforeId = parentBefore?._id ?? null;
+    const childrenBeforeIds = childrenBefore.map((child) => child._id);
+    const richText = await this.parseMarkdownWithIdReferenceTokens(title);
+    const nextTitle = await this.extractText(richText);
+    await target.rem.setText(richText);
+
+    const written = await this.plugin.rem.findOne(remId);
+    if (!written) throw new Error(`Updated Tag disappeared: ${remId}`);
+    const [writtenTitle, writtenType, parentAfter, childrenAfter] = await Promise.all([
+      this.extractText(written.text),
+      this.classifyRem(written),
+      written.getParentRem(),
+      written.getChildrenRem(),
+    ]);
+    const childrenAfterIds = childrenAfter.map((child) => child._id);
+    if (writtenTitle !== nextTitle) throw new Error('Tag title verification failed');
+    if (writtenType !== target.kind) throw new Error('Tag type changed during title update');
+    if ((parentAfter?._id ?? null) !== parentBeforeId)
+      throw new Error('Tag parent changed during update');
+    if (JSON.stringify(childrenAfterIds) !== JSON.stringify(childrenBeforeIds))
+      throw new Error('Tag children changed during title update');
+    return { titles: [writtenTitle], remIds: [remId] };
+  }
+
+  async deleteTag(params: DeleteTagParams): Promise<DeleteRemResult> {
+    const remId = this.requireNonEmptyString(params.remId, 'remId');
+    const target = await this.requireTagRem(remId);
+    if (params.expectedTitle !== undefined && target.title !== params.expectedTitle)
+      throw new CliFailure(
+        'conflict',
+        'title_mismatch',
+        'Current Tag title does not match expectedTitle'
+      );
+    return await this.deleteRem(params);
   }
 
   async createNote(

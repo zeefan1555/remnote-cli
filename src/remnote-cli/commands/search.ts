@@ -38,7 +38,10 @@ function formatTags(tags: unknown): string {
     .join(', ');
 }
 
-function applySearchOptions(payload: Record<string, unknown>, opts: Record<string, unknown>): void {
+export function applySearchOptions(
+  payload: Record<string, unknown>,
+  opts: Record<string, unknown>
+): void {
   if (opts.contentMode) payload.contentMode = opts.contentMode;
   if (opts.view) payload.view = opts.view;
   if (opts.ancestorDepth) payload.ancestorDepth = parseInt(opts.ancestorDepth as string, 10);
@@ -48,7 +51,7 @@ function applySearchOptions(payload: Record<string, unknown>, opts: Record<strin
     payload.maxContentLength = parseInt(opts.maxContentLength as string, 10);
 }
 
-function formatSearchText(data: unknown): string {
+export function formatSearchText(data: unknown): string {
   const r = data as { results?: Array<Record<string, unknown>> };
   if (!r.results || r.results.length === 0) return 'No results found.';
 
@@ -133,7 +136,7 @@ function formatSearchText(data: unknown): string {
   return pagingLines.length > 0 ? `${lines}\n${pagingLines.join('\n')}` : lines;
 }
 
-function registerCommonSearchOptions(command: Command): Command {
+export function registerCommonSearchOptions(command: Command): Command {
   const configured = command
     .option(
       '-l, --limit <n>',
@@ -204,60 +207,6 @@ export function registerSearchCommand(
         await client.close();
       }
     });
-}
-
-export function registerSearchByTagCommand(
-  program: Command,
-  catalog: CommandCatalog,
-  parent: Command
-): void {
-  registerCommonSearchOptions(
-    catalog
-      .action(parent, 'search-by-tag', {
-        description: 'Search notes by exact tag Rem ID with ancestor-context resolution',
-        risk: 'read',
-        bridge: 'required',
-        pagination: {
-          kind: 'cursor',
-          automatic: true,
-          arguments: ['all', 'max-pages', 'page-delay'],
-        },
-      })
-      .requiredOption('--tag-id <tagRemId>', 'Exact tag Rem ID to search')
-      .option(
-        '--result-mode <mode>',
-        'Result mode: "context" returns ancestor context targets, "tagged" returns direct tagged Rems'
-      )
-      .option('--cursor <cursor>', 'Opaque cursor returned by a previous search-by-tag page')
-  ).action(async (opts) => {
-    const globalOpts = program.opts();
-    const format: OutputFormat = globalOpts.text ? 'text' : 'json';
-    const client = createCommandClient(program);
-
-    try {
-      const payload: Record<string, unknown> = {
-        tagRemId: opts.tagId,
-        limit: parseInt(opts.limit, 10),
-      };
-      if (opts.resultMode) payload.resultMode = opts.resultMode;
-      if (opts.cursor) payload.cursor = opts.cursor;
-      applySearchOptions(payload, opts);
-
-      const result = await collectPages(
-        client,
-        'search_by_tag',
-        payload,
-        'results',
-        paginationOptions(opts)
-      );
-      emit(
-        program,
-        formatResult(result, format, (data) => formatSearchText(data))
-      );
-    } finally {
-      await client.close();
-    }
-  });
 }
 
 export function registerListChildrenCommand(

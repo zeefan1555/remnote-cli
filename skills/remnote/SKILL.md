@@ -79,7 +79,9 @@ remnote-cli contract
 remnote-cli rem search "topic" --parent-id ROOT_ID
 remnote-cli rem search "topic" --all
 remnote-cli rem search "topic" --cards-only --include-review-stats
-remnote-cli rem search-by-tag --tag-id TAG_ID
+remnote-cli tag query --tag-id TAG_ID --result-mode tagged
+remnote-cli tag query --rem-id REM_ID
+remnote-cli tag create "Node.js CLI" --parent-id HOME_ID
 remnote-cli rem read REM_ID --content-mode structured --depth 1 --child-limit 100
 remnote-cli rem read REM_ID OTHER_ID --content-mode none
 remnote-cli rem children list ROOT_ID
@@ -146,9 +148,13 @@ Use friendly commands when available:
 ```bash
 remnote-cli rem create
 remnote-cli card create
+remnote-cli card update
+remnote-cli card delete
+remnote-cli card query
 remnote-cli rem update
-remnote-cli rem update-answer
 remnote-cli rem children insert
+remnote-cli tag update
+remnote-cli tag delete
 remnote-cli rem tags update
 remnote-cli rem document status
 remnote-cli rem move
@@ -163,7 +169,7 @@ Preview-first commands need `--apply` for execution. Prefer additive
 `rem children insert`. `rem children replace` destroys child identities and
 requires `--allow-destructive`. Use stale-state guards where provided.
 
-## Review card creation
+## Review card lifecycle
 
 Run `remnote-cli card create --help` for official card syntax, then pass the
 reviewed text directly to `--content`. Write multiline cards as ordinary Markdown
@@ -193,16 +199,18 @@ remnote-cli card create \\
   --kb-id KB_ID
 
 remnote-cli rem update QUESTION_REM_ID --content "New question" --expected-text-hash CURRENT_TEXT_HASH
-remnote-cli rem update-answer ANSWER_REM_ID --card-id QUESTION_REM_ID --content "New answer" --expected-text-hash CURRENT_ANSWER_TEXT_HASH
-remnote-cli rem inspect QUESTION_REM_ID --fields cards,rawCards
+remnote-cli card update QUESTION_REM_ID --question "New question" --expected-text-hash CURRENT_TEXT_HASH
+remnote-cli card update QUESTION_REM_ID --answer-rem-id ANSWER_REM_ID --answer "New answer" --expected-text-hash CURRENT_ANSWER_TEXT_HASH
+remnote-cli card query QUESTION_REM_ID --text
+remnote-cli card delete QUESTION_REM_ID --dry-run
 ```
 
-`rem create` remains the generic note and Rem entry. Existing card reads, question
-updates and direct-answer updates remain under `rem`.
+`rem create` remains the generic note and Rem entry. Card lifecycle operations use
+the top-level `card` group.
 
 `rem update` changes only the target Rem's own text and preserves its children.
-`rem update-answer` requires an existing card-item directly under the exact card-generating
-parent Rem. `--card-id` is that parent Rem ID, not a generated CardID.
+`card update` uses `--question` for the card question or `--answer-rem-id` plus
+`--answer` for an existing answer. The positional ID is the exact card-generating parent Rem ID.
 Both content updates require the current raw-text SHA-256 from `rem context` with
 the target in `remIds`; displayed text and `cards[].hash` are not raw-text hashes.
 Updates verify text, parent, children, card-item status, CardIDs, creation time,

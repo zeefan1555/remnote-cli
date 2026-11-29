@@ -18,7 +18,7 @@ knowledge base. See [configuration](configuration.md) for permissions and state 
 SDK 0.0.46 cannot safely abort a native transaction. Metadata-only `rem update`, `rem children
 replace`, and `rem property set` fail before mutation. Native TODO status changes
 use their single SDK setter and exact readback, without an outer transaction.
-`rem update --content` and `rem update-answer` also use one text setter and exact
+`rem update --content` and `card update` also use one text setter and exact
 readback without an outer transaction. These content updates are not atomic.
 `rem create`, `journal append` and `rem children insert` perform sequential additive writes with
 private recovery journals, not atomic transactions. A failure can leave partial
@@ -81,7 +81,7 @@ Warnings and skips do not fail the command. Any failing check returns exit code
 
 ## Pagination
 
-`rem search`, `rem search-by-tag` and single-parent `rem children list` accept:
+`rem search`, `tag query --tag-id` and single-parent `rem children list` accept:
 
 | Flag | Meaning |
 | --- | --- |
@@ -182,6 +182,55 @@ remnote-cli rem create --title "Biology Terms" --content-file /tmp/biology.md
 remnote-cli rem create --title "Biology Terms" --content "# Terms 1\n- Item 1\n  - Item 2"
 ```
 
+## tag create
+
+Create one native Tag Rem with an exact parent and type. Concept is the default;
+use Folder only for roots and grouping nodes.
+
+```bash
+remnote-cli tag create <title> [options]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--parent-id <id>` | default root | Parent Rem ID |
+| `--kind <kind>` | `concept` | `concept` or `folder` |
+| `--kb-id <id>` | none | Require this exact active knowledge base |
+
+Examples:
+
+```bash
+remnote-cli tag create "Node.js CLI" --parent-id <home-rem-id> --kb-id <kb-id>
+remnote-cli tag create "AI工程" --parent-id <term-rem-id> --kind concept
+remnote-cli tag create "HOME" --kind folder
+```
+
+Creation is an additive multi-call operation: the Rem is created first, then its
+native type is set and read back. A failure can leave the new Rem behind; preserve
+the returned recovery key and known Rem ID instead of retrying blindly.
+
+## tag update
+
+Rename one exact Tag Rem without replacing its children or identity.
+
+```bash
+remnote-cli tag update <tag-id> --title <text> [--expected-title <text>]
+```
+
+The update uses the normal Rem metadata path and preserves the native Rem ID.
+
+## tag delete
+
+Delete one exact Tag Rem and its entire subtree. Deletion runs by default;
+`--dry-run` previews it.
+
+```bash
+remnote-cli tag delete <tag-id> [--dry-run] [--expected-title <text>]
+```
+
+Because Tags can own subtag hierarchies, verify the exact Tag ID before deleting.
+The command verifies every removed Rem ID before reporting success.
+
 ## card create
 
 Create review cards from RemNote's official card text.
@@ -193,7 +242,7 @@ remnote-cli card create --content <text> [options]
 | Option                 | Default | Description                                      |
 | ---------------------- | ------- | ------------------------------------------------ |
 | `--content <text>`     | required | RemNote official card text                       |
-| `--title <text>`       | none    | Optional parent Rem or card-cluster title        |
+| `--title <text>`       | none    | Optional parent Rem title                        |
 | `--parent-id <id>`     | none    | Parent Rem ID                                    |
 | `--tag-ids <id...>`    | none    | Exact tag Rem IDs to add                         |
 | `--kb-id <id>`         | none    | Require this exact active knowledge base         |
@@ -238,6 +287,43 @@ remnote-cli card create --content "Question >> Answer" --title "Topic cards" --p
 Official import syntax:
 <https://help.remnote.com/en/articles/9252072-how-to-import-flashcards-from-text>
 
+## card update
+
+Update one card question or one existing answer while preserving native card identity,
+scheduling, and available review history.
+
+```bash
+remnote-cli card update <card-rem-id> --question <text|-> --expected-text-hash <sha256>
+remnote-cli card update <card-rem-id> --answer-rem-id <answer-rem-id> --answer <text|-> --expected-text-hash <sha256>
+```
+
+The positional ID is the exact card-generating parent Rem, not a generated CardID.
+Question updates preserve the answer subtree. Answer updates require an existing direct
+card-item child. `-` reads UTF-8 stdin. Hash validation and unknown-outcome behavior match
+`rem update --content`.
+
+## card delete
+
+Preview or delete one exact card-generating Rem and all of its answer descendants.
+
+```bash
+remnote-cli card delete <card-rem-id> [--dry-run] [--expected-title <text>]
+```
+
+The command verifies that the target currently generates at least one native card before
+deleting. Deletion runs by default; `--dry-run` previews it.
+
+## card query
+
+Read native card facts and answer children for one or more exact card-generating Rems.
+
+```bash
+remnote-cli card query <card-rem-id...> [--descendants <0-20>]
+```
+
+The result includes Rem text, card facts, raw card facts, parent, children, type and
+card-structure fields. `--descendants` defaults to `1` so direct answers are included.
+
 ## rem search
 
 Search notes by text query.
@@ -246,7 +332,7 @@ Search notes by text query.
 remnote-cli rem search <query> [options]
 ```
 
-Shared options for `rem search` and `rem search-by-tag`:
+Shared options for `rem search` and `tag query --tag-id`:
 
 | Option                     | Default | Description                          |
 | -------------------------- | ------- | ------------------------------------ |
@@ -292,31 +378,32 @@ remnote-cli rem search "meeting" --limit 10 --parent-id <parent-rem-id> --cursor
 remnote-cli rem search "TQQQ" --cards-only --include-review-stats --view full
 ```
 
-## rem search-by-tag
+## tag query
 
-Search notes by exact tag Rem ID (ancestor-context aware).
+Query one exact Tag's tagged Rems, or query the direct Tags on one exact Rem.
 
 ```bash
-remnote-cli rem search-by-tag --tag-id <tag-rem-id> [options]
+remnote-cli tag query (--tag-id <tag-rem-id> | --rem-id <rem-id>) [options]
 ```
 
-Options and output/content controls are identical to `rem search`
+For `--tag-id`, options and output/content controls are identical to `rem search`
 (`-l/--limit`, `--content-mode`, `--view`, `--ancestor-depth`, `--depth`, `--child-limit`,
 `--max-content-length`).
 Use `--result-mode tagged` to return directly tagged Rems instead of the default ancestor-context results.
-Use `--cursor <cursor>` to continue a previous search-by-tag page. SDK calls use a fixed
+Use `--cursor <cursor>` to continue a previous tag query page. SDK calls use a fixed
 15-second default deadline; the former `--timeout-ms` transport option is not accepted.
 
-`--tag-id` is the exact Rem ID of the tag Rem. Tag names, `#name` inputs, and aliases are not accepted; exact IDs avoid
+`--tag-id` and `--rem-id` are exact selectors and are mutually exclusive. Tag names, `#name` inputs, and aliases are not accepted; exact IDs avoid
 ambiguity from duplicate names, renamed tags, and aliases.
 
 Examples:
 
 ```bash
-remnote-cli rem search-by-tag --tag-id <tag-rem-id>
-remnote-cli rem search-by-tag --tag-id <tag-rem-id> --result-mode tagged
-remnote-cli rem search-by-tag --tag-id <tag-rem-id> --limit 10 --cursor "search_by_tag:v1:..."
-remnote-cli rem search-by-tag --tag-id <tag-rem-id> --content-mode markdown --depth 2 --text
+remnote-cli tag query --tag-id <tag-rem-id>
+remnote-cli tag query --tag-id <tag-rem-id> --result-mode tagged
+remnote-cli tag query --tag-id <tag-rem-id> --limit 10 --cursor "search_by_tag:v1:..."
+remnote-cli tag query --tag-id <tag-rem-id> --content-mode markdown --depth 2 --text
+remnote-cli tag query --rem-id <rem-id>
 ```
 
 ## rem read
@@ -643,24 +730,6 @@ remnote-cli rem update abc123def --add-aliases "Original Title" --remove-aliases
 remnote-cli rem update QUESTION_REM_ID --content "New question" --expected-text-hash CURRENT_RAW_TEXT_HASH
 ```
 
-## rem update-answer
-
-Replace an existing card-item answer's own text and preserve its card facts.
-
-```bash
-remnote-cli rem update-answer <answer-rem-id> --card-id <card-rem-id> --content <text|-> --expected-text-hash <sha256>
-```
-
-All three options are required. `--card-id` is the exact card-generating parent Rem
-ID, not a generated CardID. The answer must be its direct child, already be a
-card-item, and the parent must generate at least one card. No card is created or
-converted. `--content -` reads UTF-8 stdin. Content uses the same Markdown and
-`[[id:<remId>]]` conventions as `rem create`.
-
-Hash validation, write/readback checks, receipt facts, and unknown-outcome handling
-match `rem update --content`. `rem inspect --fields cards,rawCards` reads the
-protected CardIDs, types, creation time, scheduling, and available history.
-
 ## rem document status
 
 Preview or set document status on an existing Rem. The command is a dry-run unless `--apply` is provided. Concept/card
@@ -794,15 +863,17 @@ Add or remove tags by exact tag Rem ID. Removing tags requires `--allow-destruct
 
 ```bash
 remnote-cli rem tags update <rem-id> --add-tag-ids <tag-rem-id...>
+remnote-cli rem tags update <rem-id> --remove-tag-ids <tag-rem-id...> --allow-destructive
 ```
 
-| Option                          | Default | Description              |
-| ------------------------------- | ------- | ------------------------ |
-| `--add-tag-ids <tag-rem-id...>`    | none    | Exact tag Rem IDs to add |
-| `--remove-tag-ids <tag-rem-id...>` | none    | Exact tag Rem IDs to remove |
+| Option | Default | Description |
+| --- | --- | --- |
+| `--add-tag-ids <tag-rem-id...>` | none | Exact Tag Rem IDs to attach |
+| `--remove-tag-ids <tag-rem-id...>` | none | Exact Tag Rem IDs to detach |
+| `--allow-destructive` | false | Required when removing associations |
 
 Use exact IDs for production tagging workflows. Name-based tag mutation is intentionally not exposed.
-The CLI checks destructive authorization before it adds or removes any tag.
+Adding associations is additive. Removing associations is destructive and requires `--allow-destructive`.
 
 ## rem property set
 

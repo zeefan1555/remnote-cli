@@ -3,12 +3,9 @@ import { registerCompositeCommands } from './commands/composite.js';
 import { Command } from 'commander';
 import { createRequire } from 'node:module';
 import { registerCreateCommand } from './commands/create.js';
-import { registerCardCreateCommand } from './commands/card.js';
-import {
-  registerListChildrenCommand,
-  registerSearchByTagCommand,
-  registerSearchCommand,
-} from './commands/search.js';
+import { registerCardCommands } from './commands/card.js';
+import { registerListChildrenCommand, registerSearchCommand } from './commands/search.js';
+import { registerTagCommands } from './commands/tag.js';
 import { registerReadCommand } from './commands/read.js';
 import { registerAssertCommand, registerInspectCommand } from './commands/state.js';
 import { registerPowerupCommand } from './commands/powerup.js';
@@ -70,7 +67,7 @@ export function createProgram(
     description: 'Read or replace direct children',
   });
   const tags = catalog.group(rem, 'tags', {
-    description: 'Update exact tag associations',
+    description: 'Update exact tag associations on a Rem',
   });
   const property = catalog.group(rem, 'property', {
     description: 'Set or clear tag and table properties',
@@ -79,7 +76,10 @@ export function createProgram(
     description: 'Change document status',
   });
   const card = catalog.group(program, 'card', {
-    description: 'Create review cards from official RemNote text',
+    description: 'Create, update, delete, and query review cards',
+  });
+  const tag = catalog.group(program, 'tag', {
+    description: 'Create, update, delete, and query Tags',
   });
   const table = catalog.group(program, 'table', {
     description: 'Read Advanced Tables',
@@ -92,9 +92,9 @@ export function createProgram(
   });
 
   registerCreateCommand(program, catalog, rem);
-  registerCardCreateCommand(program, catalog, card);
+  registerCardCommands(program, catalog, card);
+  registerTagCommands(program, catalog, tag);
   registerSearchCommand(program, catalog, rem);
-  registerSearchByTagCommand(program, catalog, rem);
   registerListChildrenCommand(program, catalog, children);
   registerReadCommand(program, catalog, rem);
   registerInspectCommand(program, catalog, rem);

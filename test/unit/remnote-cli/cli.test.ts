@@ -82,19 +82,19 @@ describe('createProgram', () => {
     expect(daemonCmd).toBeUndefined();
   });
 
-  it('rejects the removed search-by-tag transport timeout flag', async () => {
+  it('rejects the removed tag query transport timeout flag', async () => {
     const program = createProgram('test');
     program.commands
-      .find((command) => command.name() === 'rem')!
-      .commands.find((command) => command.name() === 'search-by-tag')!
+      .find((command) => command.name() === 'tag')!
+      .commands.find((command) => command.name() === 'query')!
       .exitOverride()
       .configureOutput({ writeErr: () => {} });
     await expect(
       program.parseAsync([
         'node',
         'remnote-cli',
-        'rem',
-        'search-by-tag',
+        'tag',
+        'query',
         '--tag-id',
         'tag',
         '--timeout-ms',

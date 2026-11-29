@@ -4,7 +4,7 @@ import { createCommandClient } from '../client/command-client.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { validateNotFlag } from './arg-utils.js';
 import type { CommandCatalog } from '../spec/command-spec.js';
-import { UpdateNoteSchema, UpdateAnswerSchema } from '../../schemas/remnote-schemas.js';
+import { UpdateNoteSchema } from '../../schemas/remnote-schemas.js';
 import { readContentFileOrStdin, resolveOptionalInlineOrFileContent } from './content-input.js';
 
 export function registerUpdateCommand(
@@ -64,56 +64,6 @@ export function registerUpdateCommand(
               .map((t, i) => `Updated/Created: ${t || '(untitled)'} (ID: ${ids[i] || 'unknown'})`)
               .join('\n');
           })
-        );
-      } finally {
-        await client.close();
-      }
-    });
-
-  const answer = catalog.action(parent, 'update-answer <answer-rem-id>', {
-    description: 'Replace an existing direct card-item child text and verify card identity/history',
-    risk: 'write',
-    bridge: 'required',
-  });
-  const validateAnswer = (value: string) => validateNotFlag(value, answer);
-  answer
-    .requiredOption(
-      '--card-id <rem-id>',
-      'Exact card-generating parent Rem ID, not a generated CardID',
-      validateAnswer
-    )
-    .requiredOption(
-      '--content <text|->',
-      'Replacement answer text; "-" reads stdin; supports Markdown and [[id:<remId>]]',
-      validateAnswer
-    )
-    .requiredOption(
-      '--expected-text-hash <sha256>',
-      'SHA-256 of current answer raw text, not the title or card hash',
-      validateAnswer
-    )
-    .addHelpText(
-      'after',
-      '\nThe target must already be a card-item and a direct child of --card-id.\n--card-id is the parent Rem ID, not a generated CardID. No card is created or converted.\nUnavailable review history remains null in the receipt. Failed readback must be reconciled before another write.'
-    )
-    .action(async (remId: string, opts) => {
-      const client = createCommandClient(program);
-      try {
-        const input = UpdateAnswerSchema.parse({
-          remId,
-          cardId: opts.cardId,
-          content: opts.content,
-          expectedTextHash: opts.expectedTextHash,
-        });
-        input.content = await updateContent(input.content);
-        const result = await client.execute('update_answer', input);
-        emit(
-          program,
-          formatResult(
-            result,
-            program.opts().text ? 'text' : 'json',
-            () => `Updated answer ${remId}; card identity and history verified`
-          )
         );
       } finally {
         await client.close();

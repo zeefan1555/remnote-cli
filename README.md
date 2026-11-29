@@ -168,7 +168,24 @@ remnote-cli rem search "project plan" --all --max-pages 20 --page-delay 100
 `--all` follows every page by default. `--max-pages` is an explicit safety
 bound, not a hidden default. The result contains a `paging` object with
 `complete`, `pages`, `itemCount` and `nextCursor` when the result is incomplete.
-The same options work for `rem search-by-tag` and single-parent `rem children list`.
+The same options work for `tag query --tag-id` and single-parent `rem children list`.
+
+## Create and manage tags
+
+Use the top-level `tag` group so the task intent is explicit:
+
+```bash
+remnote-cli tag create "Node.js CLI" --parent-id HOME_ID
+remnote-cli tag update TAG_ID --title "Node.js package manager"
+remnote-cli tag delete TAG_ID --dry-run
+remnote-cli tag query --tag-id TAG_ID --result-mode tagged
+remnote-cli tag query --rem-id REM_ID
+remnote-cli rem tags update REM_ID --add-tag-ids TAG_ID
+```
+
+`tag` owns Tag lifecycle. Tag associations remain a Rem relationship and use
+`rem tags update`. All IDs are exact; `tag create` defaults to a Concept and
+supports `--kind folder` for taxonomy roots.
 
 ## Gather bounded context
 
@@ -215,13 +232,13 @@ Rules can compare exact fields, counts, hashes, and nested values. Without `--st
 
 ### Replace existing Rem text
 
-`rem update --content` replaces only the target Rem's own text. It preserves children.
-Use `rem update-answer` for an existing card-item directly under an exact card-generating
-parent Rem. `--card-id` means that parent Rem ID, not a generated CardID.
+`rem update --content` replaces an ordinary Rem's own text and preserves children.
+Use `card update` for the question or one existing answer of a native card.
 
 ```bash
 remnote-cli rem update QUESTION_REM_ID --content "New question" --expected-text-hash CURRENT_RAW_TEXT_HASH
-remnote-cli rem update-answer ANSWER_REM_ID --card-id QUESTION_REM_ID --content "See [[id:SOURCE_REM_ID]]" --expected-text-hash CURRENT_ANSWER_TEXT_HASH
+remnote-cli card update QUESTION_REM_ID --question "New question" --expected-text-hash CURRENT_RAW_TEXT_HASH
+remnote-cli card update QUESTION_REM_ID --answer-rem-id ANSWER_REM_ID --answer "See [[id:SOURCE_REM_ID]]" --expected-text-hash CURRENT_ANSWER_TEXT_HASH
 remnote-cli rem update QUESTION_REM_ID --content - --expected-text-hash CURRENT_RAW_TEXT_HASH
 ```
 
@@ -290,9 +307,9 @@ do not retry blindly. Ordinary `rem create` input keeps its existing behavior.
 
 One `--content` value can contain multiple cards. The native parser determines the
 card direction and type. Use one parent and tag set per invocation. Read the created Rem IDs with
-`rem inspect --fields cards,rawCards` to verify native card type, CardIDs, scheduling,
-and available review history. Update question text with `rem update` and existing
-direct answers with `rem update-answer`.
+`card query` or `rem inspect --fields cards,rawCards` to verify native card type,
+CardIDs, scheduling, and available review history. Use `card update` for questions
+and existing answers.
 
 ## Preview, apply, and unknown writes
 

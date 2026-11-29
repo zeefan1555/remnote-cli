@@ -94,6 +94,36 @@ describe('command text output', () => {
     tagResult.executeSpy.mockRestore();
   });
 
+  it('formats created tag results', async () => {
+    const { output, executeSpy } = await runTextCommand(
+      ['tag', 'create', 'Node.js CLI', '--parent-id', 'home'],
+      {
+        remIds: ['tag-1'],
+        titles: ['Node.js CLI'],
+        kind: 'concept',
+      }
+    );
+    expect(output).toBe('Created concept tag: Node.js CLI (ID: tag-1)');
+    executeSpy.mockRestore();
+  });
+
+  it('formats renamed and deleted tags', async () => {
+    const renamed = await runTextCommand(['tag', 'update', 'tag-1', '--title', 'Renamed'], {
+      remIds: ['tag-1'],
+      titles: ['Renamed'],
+    });
+    expect(renamed.output).toBe('Renamed Tag tag-1 to Renamed.');
+    renamed.executeSpy.mockRestore();
+
+    const deleted = await runTextCommand(['tag', 'delete', 'tag-1'], {
+      remId: 'tag-1',
+      title: 'Renamed',
+      dryRun: false,
+    });
+    expect(deleted.output).toBe('Deleted Tag Renamed [tag-1]');
+    deleted.executeSpy.mockRestore();
+  });
+
   it('formats document-status results', async () => {
     const { output, executeSpy } = await runTextCommand(
       ['rem', 'document', 'status', 'rem-1', '--document'],

@@ -35,23 +35,22 @@ async function runCommand(args: string[], result: unknown = { ok: true }): Promi
 }
 
 describe('command bridge action mapping', () => {
-  it.each(['update', 'update-answer'])('reads --content - as stdin for %s', async (command) => {
+  it('reads --content - as stdin for rem update', async () => {
     const read = vi
       .spyOn(contentInput, 'readContentFileOrStdin')
       .mockResolvedValue('From stdin\nSee [[id:source]]');
     const args = [
       'rem',
-      command,
+      'update',
       'answer',
       '--content',
       '-',
       '--expected-text-hash',
       'a'.repeat(64),
     ];
-    if (command === 'update-answer') args.push('--card-id', 'question');
     const executeSpy = await runCommand(args);
     expect(executeSpy).toHaveBeenCalledWith(
-      command === 'update' ? 'update_note' : 'update_answer',
+      'update_note',
       expect.objectContaining({ content: 'From stdin\nSee [[id:source]]' })
     );
     expect(read).toHaveBeenCalledWith('-');
@@ -76,8 +75,135 @@ describe('command bridge action mapping', () => {
     executeSpy.mockRestore();
   });
 
-  it('maps the answer update to its exact card-generating parent', async () => {
-    const executeSpy = await runCommand([
+  it('maps the card answer update to its exact card-generating parent', async () => {
+    const executeSpy = vi
+      .spyOn(DirectClient.prototype, 'execute')
+      .mockImplementation(async (action) =>
+        action === 'inspect_state'
+          ? {
+              complete: true,
+              errors: [],
+              rems: [{ id: 'question', cards: [{ id: 'native-card' }] }],
+            }
+          : { status: 'verified' }
+      );
+    await runCliForTest([
+      'card',
+      'update',
+      'question',
+      '--answer-rem-id',
+      'answer',
+      '--answer',
+      'New answer',
+      '--expected-text-hash',
+      'a'.repeat(64),
+    ]);
+    expect(executeSpy).toHaveBeenNthCalledWith(
+      2,
+      'update_answer',
+      expect.objectContaining({
+        remId: 'answer',
+        cardId: 'question',
+        content: 'New answer',
+        expectedTextHash: 'a'.repeat(64),
+      })
+    );
+    executeSpy.mockRestore();
+  });
+
+  it('maps the card question update without replacing the answer subtree', async () => {
+    const executeSpy = vi
+      .spyOn(DirectClient.prototype, 'execute')
+      .mockImplementation(async (action) =>
+        action === 'inspect_state'
+          ? {
+              complete: true,
+              errors: [],
+              rems: [{ id: 'question', cards: [{ id: 'native-card' }] }],
+            }
+          : { status: 'verified' }
+      );
+    await runCliForTest([
+      'card',
+      'update',
+      'question',
+      '--question',
+      'New question',
+      '--expected-text-hash',
+      'a'.repeat(64),
+    ]);
+    expect(executeSpy).toHaveBeenNthCalledWith(2, 'update_note', {
+      remId: 'question',
+      content: 'New question',
+      expectedTextHash: 'a'.repeat(64),
+    });
+    executeSpy.mockRestore();
+  });
+
+  it('maps card delete only after confirming the native card', async () => {
+    const executeSpy = vi
+      .spyOn(DirectClient.prototype, 'execute')
+      .mockImplementation(async (action) =>
+        action === 'inspect_state'
+          ? {
+              complete: true,
+              errors: [],
+              rems: [{ id: 'question', cards: [{ id: 'native-card' }] }],
+            }
+          : { remId: 'question', title: 'Question', dryRun: false }
+      );
+    await runCliForTest(['card', 'delete', 'question', '--expected-title', 'Question']);
+    expect(executeSpy).toHaveBeenNthCalledWith(2, 'delete_rem', {
+      remId: 'question',
+      dryRun: false,
+      expectedTitle: 'Question',
+    });
+    executeSpy.mockRestore();
+  });
+
+  it('queries native card facts without invoking Rem update', async () => {
+    const executeSpy = await runCommand(['card', 'query', 'question', '--descendants', '1'], {
+      complete: true,
+      errors: [],
+      rems: [{ id: 'question', cards: [{ id: 'native-card' }], rawCards: [] }],
+    });
+    expect(executeSpy).toHaveBeenCalledWith('inspect_state', {
+      remIds: ['question'],
+      descendants: 1,
+      fields: [
+        'text',
+        'backText',
+        'cards',
+        'rawCards',
+        'parent',
+        'children',
+        'type',
+        'isCardItem',
+        'hasCardStructure',
+      ],
+    });
+    executeSpy.mockRestore();
+  });
+
+  it('rejects card operations when the target does not generate a native card', async () => {
+    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({
+      complete: true,
+      errors: [],
+      rems: [{ id: 'not-a-card', cards: [] }],
+    });
+    const result = await runCliForTest(['card', 'query', 'not-a-card']);
+    expect(result.exitCode).toBe(EXIT.NOT_FOUND_OR_CONFLICT);
+    expect(parseFailure(result.stderr)).toMatchObject({
+      type: 'conflict',
+      subtype: 'not_a_card',
+    });
+    expect(executeSpy).toHaveBeenCalledTimes(1);
+    executeSpy.mockRestore();
+  });
+
+  it('removes the old rem update-answer command', async () => {
+    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
+    const result = await runCliForTest([
       'rem',
       'update-answer',
       'answer',
@@ -88,12 +214,8 @@ describe('command bridge action mapping', () => {
       '--expected-text-hash',
       'a'.repeat(64),
     ]);
-    expect(executeSpy).toHaveBeenCalledWith('update_answer', {
-      remId: 'answer',
-      cardId: 'question',
-      content: 'New answer',
-      expectedTextHash: 'a'.repeat(64),
-    });
+    expect(result.exitCode).toBe(EXIT.USAGE);
+    expect(executeSpy).not.toHaveBeenCalled();
     executeSpy.mockRestore();
   });
 
@@ -127,8 +249,16 @@ describe('command bridge action mapping', () => {
   it.each([
     ['rem', 'update', 'question', '--content', 'New'],
     ['rem', 'update', 'question', '--content', 'New', '--expected-text-hash', 'A'.repeat(64)],
-    ['rem', 'update-answer', 'answer', '--content', 'New', '--expected-text-hash', 'a'.repeat(64)],
-    ['rem', 'update-answer', 'answer', '--card-id', 'question', '--content', 'New'],
+    ['card', 'update', 'question', '--question', 'New'],
+    [
+      'card',
+      'update',
+      'question',
+      '--answer-rem-id',
+      'answer',
+      '--expected-text-hash',
+      'a'.repeat(64),
+    ],
   ])('rejects incomplete or malformed updates at the command boundary: %j', async (...args) => {
     const executeSpy = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({ ok: true });
     const result = await runCliForTest(args);
@@ -706,10 +836,10 @@ describe('command bridge action mapping', () => {
     executeSpy.mockRestore();
   });
 
-  it('maps search-by-tag command to search_by_tag with content rendering options', async () => {
+  it('maps tag query by Tag to search_by_tag with content rendering options', async () => {
     const executeSpy = await runCommand([
-      'rem',
-      'search-by-tag',
+      'tag',
+      'query',
       '--tag-id',
       'daily-tag-rem-id',
       '--content-mode',
@@ -719,6 +849,7 @@ describe('command bridge action mapping', () => {
     ]);
     expect(executeSpy).toHaveBeenCalledWith('search_by_tag', {
       tagRemId: 'daily-tag-rem-id',
+      resultMode: 'context',
       limit: 50,
       contentMode: 'markdown',
       depth: 2,
@@ -726,10 +857,10 @@ describe('command bridge action mapping', () => {
     executeSpy.mockRestore();
   });
 
-  it('passes through structured search-by-tag content mode', async () => {
+  it('passes through structured tag query content mode', async () => {
     const executeSpy = await runCommand([
-      'rem',
-      'search-by-tag',
+      'tag',
+      'query',
       '--tag-id',
       'project-tag-rem-id',
       '--content-mode',
@@ -737,16 +868,17 @@ describe('command bridge action mapping', () => {
     ]);
     expect(executeSpy).toHaveBeenCalledWith('search_by_tag', {
       tagRemId: 'project-tag-rem-id',
+      resultMode: 'context',
       limit: 50,
       contentMode: 'structured',
     });
     executeSpy.mockRestore();
   });
 
-  it('passes through tagged search-by-tag result mode', async () => {
+  it('passes through tagged tag query result mode', async () => {
     const executeSpy = await runCommand([
-      'rem',
-      'search-by-tag',
+      'tag',
+      'query',
       '--tag-id',
       'project-tag-rem-id',
       '--result-mode',
@@ -760,10 +892,10 @@ describe('command bridge action mapping', () => {
     executeSpy.mockRestore();
   });
 
-  it('passes through search-by-tag cursor', async () => {
+  it('passes through tag query cursor', async () => {
     const executeSpy = await runCommand([
-      'rem',
-      'search-by-tag',
+      'tag',
+      'query',
       '--tag-id',
       'project-tag-rem-id',
       '--cursor',
@@ -771,6 +903,7 @@ describe('command bridge action mapping', () => {
     ]);
     expect(executeSpy).toHaveBeenCalledWith('search_by_tag', {
       tagRemId: 'project-tag-rem-id',
+      resultMode: 'context',
       limit: 50,
       cursor: 'search_by_tag:v1:id:2:hash',
     });
@@ -920,24 +1053,77 @@ describe('command bridge action mapping', () => {
     executeSpy.mockRestore();
   });
 
-  it('maps update-tags to update_tags payload', async () => {
+  it('maps tag update to update_tag payload', async () => {
     const executeSpy = await runCommand([
-      'rem',
-      'tags',
+      'tag',
       'update',
       'abc123',
-      '--add-tag-ids',
-      'tag1',
-      'tag2',
-      '--remove-tag-ids',
-      'tag3',
-      '--allow-destructive',
+      '--title',
+      'Renamed Tag',
+      '--expected-title',
+      'Old Tag',
     ]);
-    expect(executeSpy).toHaveBeenCalledWith('update_tags', {
+    expect(executeSpy).toHaveBeenCalledWith('update_tag', {
       remId: 'abc123',
-      addTagRemIds: ['tag1', 'tag2'],
-      removeTagRemIds: ['tag3'],
+      title: 'Renamed Tag',
+      expectedTitle: 'Old Tag',
     });
+    executeSpy.mockRestore();
+  });
+
+  it('maps tag delete to the direct delete contract', async () => {
+    const executeSpy = await runCommand(['tag', 'delete', 'abc123', '--expected-title', 'Old Tag']);
+    expect(executeSpy).toHaveBeenCalledWith('delete_tag', {
+      remId: 'abc123',
+      dryRun: false,
+      expectedTitle: 'Old Tag',
+    });
+    executeSpy.mockRestore();
+  });
+
+  it('maps tag query by Rem to a metadata-only read', async () => {
+    const executeSpy = await runCommand(['tag', 'query', '--rem-id', 'rem123', '--view', 'full']);
+    expect(executeSpy).toHaveBeenCalledWith('read_note', {
+      remId: 'rem123',
+      contentMode: 'none',
+      view: 'full',
+    });
+    executeSpy.mockRestore();
+  });
+
+  it('requires exactly one tag query selector', async () => {
+    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
+    const result = await runCliForTest(['tag', 'query']);
+    expect(result.exitCode).toBe(EXIT.USAGE);
+    expect(parseFailure(result.stderr).message).toContain('exactly one of --tag-id or --rem-id');
+    expect(executeSpy).not.toHaveBeenCalled();
+    executeSpy.mockRestore();
+  });
+
+  it('maps tag create to create_tag payload', async () => {
+    const executeSpy = await runCommand([
+      'tag',
+      'create',
+      'Node.js CLI',
+      '--parent-id',
+      'home',
+      '--kind',
+      'concept',
+    ]);
+    expect(executeSpy).toHaveBeenCalledWith('create_tag', {
+      title: 'Node.js CLI',
+      parentId: 'home',
+      kind: 'concept',
+    });
+    executeSpy.mockRestore();
+  });
+
+  it('rejects an unknown tag kind before opening the bridge', async () => {
+    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
+    const result = await runCliForTest(['tag', 'create', 'Tag', '--kind', 'text']);
+    expect(result.exitCode).toBe(EXIT.USAGE);
+    expect(parseFailure(result.stderr).message).toContain('--kind must be concept or folder');
+    expect(executeSpy).not.toHaveBeenCalled();
     executeSpy.mockRestore();
   });
 

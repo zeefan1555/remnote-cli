@@ -24,6 +24,9 @@ const { version } = require('../../../package.json') as { version: string };
 const operations = {
   create_note: ['createNote', schemas.CreateNoteSchema],
   create_card: ['createCard', schemas.CreateNoteSchema],
+  create_tag: ['createTag', schemas.CreateTagSchema],
+  update_tag: ['updateTag', schemas.UpdateTagSchema],
+  delete_tag: ['deleteTag', schemas.DeleteTagSchema],
   append_journal: ['appendJournal', schemas.AppendJournalSchema],
   search: ['search', schemas.SearchSchema],
   search_by_tag: ['searchByTag', schemas.SearchByTagSchema],
@@ -67,6 +70,7 @@ const PREVIEWABLE_ACTIONS = new Set([
   'move_note',
   'set_document_status',
   'delete_rem',
+  'delete_tag',
 ]);
 export interface ClientOptions {
   kbId?: string;

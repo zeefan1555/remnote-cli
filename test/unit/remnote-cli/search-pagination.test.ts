@@ -48,7 +48,7 @@ describe('automatic search pagination', () => {
     });
   });
 
-  it('follows search-by-tag pages', async () => {
+  it('follows tag query pages', async () => {
     const execute = vi
       .spyOn(DirectClient.prototype, 'execute')
       .mockImplementation(async (_action, payload) => {
@@ -57,11 +57,12 @@ describe('automatic search pagination', () => {
         return { results: [{ remId: 'b' }], hasMore: false };
       });
 
-    const result = await runCliForTest(['rem', 'search-by-tag', '--tag-id', 'tag', '--all']);
+    const result = await runCliForTest(['tag', 'query', '--tag-id', 'tag', '--all']);
     const output = parseSuccess(result.stdout) as PagedOutput;
 
     expect(execute).toHaveBeenNthCalledWith(2, 'search_by_tag', {
       tagRemId: 'tag',
+      resultMode: 'context',
       limit: 50,
       cursor: 'p2',
     });

@@ -29,9 +29,11 @@ describe('repository RemNote Agent Skill', () => {
     const skill = await readFile('skills/remnote/SKILL.md', 'utf8');
     for (const command of [
       'card create',
+      'card update',
+      'card delete',
+      'card query',
       'rem create',
       'rem update',
-      'rem update-answer',
       'rem inspect',
       'sdk card',
     ])

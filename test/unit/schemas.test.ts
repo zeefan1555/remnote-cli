@@ -6,6 +6,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   CreateNoteSchema,
+  CreateTagSchema,
+  UpdateTagSchema,
+  DeleteTagSchema,
   SearchSchema,
   SearchByTagSchema,
   ReadNoteSchema,
@@ -177,6 +180,52 @@ describe('CreateNoteSchema', () => {
     expect(() => CreateNoteSchema.parse({ title: 'Test', aliases: ['   '] })).toThrow(
       'Aliases must not be empty after whitespace normalization'
     );
+  });
+});
+
+describe('CreateTagSchema', () => {
+  it('defaults to a Concept Tag', () => {
+    expect(CreateTagSchema.parse({ title: 'Node.js CLI', parentId: 'home' })).toEqual({
+      title: 'Node.js CLI',
+      parentId: 'home',
+      kind: 'concept',
+    });
+  });
+
+  it('accepts a Folder taxonomy node', () => {
+    expect(CreateTagSchema.parse({ title: 'HOME', kind: 'folder' })).toEqual({
+      title: 'HOME',
+      kind: 'folder',
+    });
+  });
+
+  it('rejects empty titles and unknown kinds', () => {
+    expect(() => CreateTagSchema.parse({ title: '   ' })).toThrow('Tag title must not be empty');
+    expect(() => CreateTagSchema.parse({ title: 'Tag', kind: 'text' })).toThrow();
+  });
+});
+
+describe('UpdateTagSchema', () => {
+  it('requires an exact Tag ID and non-empty title', () => {
+    expect(UpdateTagSchema.parse({ remId: 'tag-1', title: 'Renamed' })).toEqual({
+      remId: 'tag-1',
+      title: 'Renamed',
+    });
+    expect(() => UpdateTagSchema.parse({ remId: 'tag-1', title: '  ' })).toThrow(
+      'Tag title must not be empty'
+    );
+  });
+});
+
+describe('DeleteTagSchema', () => {
+  it('defaults to direct deletion and accepts a preview', () => {
+    expect(DeleteTagSchema.parse({ remId: 'tag-1' })).toEqual({
+      remId: 'tag-1',
+      dryRun: false,
+    });
+    expect(DeleteTagSchema.parse({ remId: 'tag-1', dryRun: true })).toMatchObject({
+      dryRun: true,
+    });
   });
 });
 
@@ -441,7 +490,7 @@ describe('UpdateNoteSchema', () => {
     ).toBe(false);
   });
 
-  it('requires an exact parent card Rem, text and hash for update-answer', () => {
+  it('requires an exact parent card Rem, text and hash for card answer updates', () => {
     const input = {
       remId: 'answer',
       cardId: 'question',
