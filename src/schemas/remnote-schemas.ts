@@ -106,6 +106,43 @@ export const CreateNoteSchema = z
     }
   });
 
+export const CreateTagSchema = z
+  .object({
+    title: z
+      .string()
+      .refine((value) => value.trim().length > 0, {
+        message: 'Tag title must not be empty',
+      })
+      .describe('Tag title'),
+    parentId: z.string().min(1).optional().describe('Parent Rem ID'),
+    kind: z
+      .enum(['concept', 'folder'])
+      .default('concept')
+      .describe('Create a Concept Tag or taxonomy Folder'),
+  })
+  .strict();
+
+export const UpdateTagSchema = z
+  .object({
+    remId: z.string().min(1).describe('Exact Tag Rem ID'),
+    title: z
+      .string()
+      .refine((value) => value.trim().length > 0, {
+        message: 'Tag title must not be empty',
+      })
+      .describe('New Tag title'),
+    expectedTitle: z.string().optional().describe('Require this exact current title'),
+  })
+  .strict();
+
+export const DeleteTagSchema = z
+  .object({
+    remId: z.string().min(1).describe('Exact Tag Rem ID'),
+    dryRun: z.boolean().default(false).describe('Preview deletion without mutating RemNote'),
+    expectedTitle: z.string().optional().describe('Require this exact current title'),
+  })
+  .strict();
+
 export const SearchSchema = z
   .object({
     query: z.string().describe('Search query text'),

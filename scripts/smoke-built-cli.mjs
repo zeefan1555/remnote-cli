@@ -37,15 +37,17 @@ try {
     throw new Error('Built CLI version does not match package.json');
 
   const help = await run(['--help']);
-  if (!/^\s+card\s+Create review cards/m.test(help.stdout))
-    throw new Error('Built CLI does not expose card create');
+  if (!/^\s+card\s+Create, update, delete, and query review cards/m.test(help.stdout))
+    throw new Error('Built CLI does not expose card CRUD');
   if (/^\s+(?:task|flashcards|apply)(?:\s|$)/m.test(help.stdout))
     throw new Error('Built CLI still exposes a removed task command');
   for (const args of [
     ['card', 'create', '--help'],
+    ['card', 'delete', '--help'],
+    ['card', 'update', '--help'],
+    ['card', 'query', '--help'],
     ['rem', 'create', '--help'],
     ['rem', 'update', '--help'],
-    ['rem', 'update-answer', '--help'],
     ['rem', 'inspect', '--help'],
     ['sdk', 'card', '--help'],
     ['batch', '--help'],

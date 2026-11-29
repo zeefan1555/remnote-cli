@@ -2,6 +2,11 @@ import { Command } from 'commander';
 import type { CommandCatalog } from '../spec/command-spec.js';
 import { validateNotFlag } from './arg-utils.js';
 import { executeCreate, type CreateCommandInput } from './create.js';
+import { createCommandClient } from '../client/command-client.js';
+import { emit } from '../output/runtime.js';
+import { CliFailure } from '../output/errors.js';
+import { formatResult, type OutputFormat } from '../output/formatter.js';
+import { readContentFileOrStdin } from './content-input.js';
 
 const helpText = `
 Content uses RemNote's official card text syntax. Examples:
@@ -64,7 +69,7 @@ export function normalizeCardMarkdown(content: string): string {
   return output.join('\n');
 }
 
-export function registerCardCreateCommand(
+export function registerCardCommands(
   program: Command,
   catalog: CommandCatalog,
   parent: Command
@@ -78,7 +83,7 @@ export function registerCardCreateCommand(
 
   subprogram
     .requiredOption('--content <text>', 'RemNote official card text', validate)
-    .option('--title <text>', 'Optional title for a parent Rem or card cluster', validate)
+    .option('--title <text>', 'Optional title for a parent Rem', validate)
     .option('--parent-id <id>', 'Parent Rem ID', validate)
     .option('--tag-ids <tagRemIds...>', 'Exact tag Rem IDs to add')
     .addHelpText('after', helpText)
@@ -91,4 +96,199 @@ export function registerCardCreateCommand(
       if (opts.tagIds && opts.tagIds.length > 0) payload.tagRemIds = opts.tagIds;
       await executeCreate(program, payload, 'create_card');
     });
+
+  catalog
+    .action(parent, 'delete <card-rem-id>', {
+      description: 'Delete one exact card-generating Rem and its answer subtree',
+      risk: 'destructive',
+      bridge: 'required',
+    })
+    .option('--dry-run', 'Preview deletion without writing')
+    .option('--expected-title <text>', 'Require this exact current card question/title')
+    .addHelpText(
+      'after',
+      [
+        '',
+        'The command deletes by default; use --dry-run to preview.',
+        'The exact Rem must currently generate at least one native card.',
+      ].join('\n')
+    )
+    .action(async (cardRemId: string, opts: { dryRun?: boolean; expectedTitle?: string }) => {
+      const format: OutputFormat = program.opts().text ? 'text' : 'json';
+      const client = createCommandClient(program, { allowDestructive: true });
+      try {
+        await inspectCard(client, [cardRemId]);
+        const result = await client.execute('delete_rem', {
+          remId: cardRemId,
+          dryRun: opts.dryRun === true,
+          ...(opts.expectedTitle === undefined ? {} : { expectedTitle: opts.expectedTitle }),
+        });
+        emit(
+          program,
+          formatResult(result, format, (data) => {
+            const value = data as Record<string, unknown>;
+            return `${value.dryRun === true ? 'Preview card deletion' : 'Deleted card'} ${String(value.title)} [${String(value.remId)}]`;
+          })
+        );
+      } finally {
+        await client.close();
+      }
+    });
+
+  catalog
+    .action(parent, 'update <card-rem-id>', {
+      description: 'Update one card question or one existing answer by exact IDs',
+      risk: 'write',
+      bridge: 'required',
+    })
+    .option('--question <text|->', 'Replace the card question; "-" reads stdin')
+    .option('--answer-rem-id <id>', 'Exact existing answer child Rem ID')
+    .option('--answer <text|->', 'Replace the answer; "-" reads stdin')
+    .requiredOption(
+      '--expected-text-hash <sha256>',
+      'Current raw text hash of the question or answer'
+    )
+    .addHelpText(
+      'after',
+      [
+        '',
+        'Use either --question, or both --answer-rem-id and --answer.',
+        'Question updates preserve the card and answer subtree.',
+        'Answer updates require an existing direct card-item child.',
+        'Failed readback is an unknown outcome; inspect the exact IDs before retrying.',
+      ].join('\n')
+    )
+    .action(
+      async (
+        cardRemId: string,
+        opts: {
+          question?: string;
+          answerRemId?: string;
+          answer?: string;
+          expectedTextHash: string;
+        }
+      ) => {
+        const questionMode = opts.question !== undefined;
+        const answerMode = opts.answerRemId !== undefined || opts.answer !== undefined;
+        if (
+          questionMode === answerMode ||
+          (answerMode && (!opts.answerRemId || opts.answer === undefined))
+        )
+          throw new CliFailure(
+            'usage',
+            'invalid_card_update',
+            'Provide either --question, or both --answer-rem-id and --answer.'
+          );
+        const format: OutputFormat = program.opts().text ? 'text' : 'json';
+        const client = createCommandClient(program);
+        try {
+          await inspectCard(client, [cardRemId]);
+          if (opts.question !== undefined) {
+            const content = await resolveCardText(opts.question);
+            const result = await client.execute('update_note', {
+              remId: cardRemId,
+              content,
+              expectedTextHash: opts.expectedTextHash,
+            });
+            emit(
+              program,
+              formatResult(result, format, () => `Updated card question ${cardRemId}.`)
+            );
+            return;
+          }
+          const content = await resolveCardText(opts.answer!);
+          const result = await client.execute('update_answer', {
+            remId: opts.answerRemId,
+            cardId: cardRemId,
+            content,
+            expectedTextHash: opts.expectedTextHash,
+          });
+          emit(
+            program,
+            formatResult(result, format, () => `Updated card answer ${opts.answerRemId}.`)
+          );
+        } finally {
+          await client.close();
+        }
+      }
+    );
+
+  catalog
+    .action(parent, 'query <card-rem-id...>', {
+      description: 'Read native card facts and answer children by exact Rem ID',
+      risk: 'read',
+      bridge: 'required',
+    })
+    .option('--descendants <n>', 'Include descendants to this depth (0-20)', '1')
+    .action(async (cardRemIds: string[], opts: { descendants: string }) => {
+      const descendants = Number(opts.descendants);
+      if (!Number.isInteger(descendants) || descendants < 0 || descendants > 20)
+        throw new CliFailure('usage', 'invalid_descendants', '--descendants must be 0 through 20');
+      const client = createCommandClient(program);
+      try {
+        const result = await inspectCard(client, cardRemIds, descendants);
+        emit(
+          program,
+          formatResult(result, program.opts().text ? 'text' : 'json', formatCardQueryText)
+        );
+      } finally {
+        await client.close();
+      }
+    });
+}
+
+type CardClient = ReturnType<typeof createCommandClient>;
+type CardInspectResult = {
+  complete?: boolean;
+  errors?: unknown[];
+  rems?: Array<{ id?: string; cards?: unknown[]; rawCards?: unknown[]; missing?: boolean }>;
+};
+
+async function inspectCard(
+  client: CardClient,
+  remIds: string[],
+  descendants = 0
+): Promise<CardInspectResult> {
+  const result = (await client.execute('inspect_state', {
+    remIds,
+    descendants,
+    fields: [
+      'text',
+      'backText',
+      'cards',
+      'rawCards',
+      'parent',
+      'children',
+      'type',
+      'isCardItem',
+      'hasCardStructure',
+    ],
+  })) as CardInspectResult;
+  const byId = new Map((result.rems ?? []).map((rem) => [rem.id, rem]));
+  if (result.complete === false || (result.errors?.length ?? 0) > 0)
+    throw new CliFailure('conflict', 'card_query_incomplete', 'Card query is incomplete');
+  for (const remId of remIds) {
+    const rem = byId.get(remId);
+    if (!rem || rem.missing || !Array.isArray(rem.cards) || rem.cards.length === 0)
+      throw new CliFailure(
+        'conflict',
+        'not_a_card',
+        `Rem ${remId} does not generate a native card`
+      );
+  }
+  return result;
+}
+
+async function resolveCardText(value: string): Promise<string> {
+  return value === '-' ? readContentFileOrStdin('-') : value;
+}
+
+function formatCardQueryText(data: unknown): string {
+  const result = data as CardInspectResult;
+  return (result.rems ?? [])
+    .map(
+      (rem) =>
+        `${rem.id ?? ''} cards=${Array.isArray(rem.cards) ? rem.cards.length : 0} rawCards=${Array.isArray(rem.rawCards) ? rem.rawCards.length : 0}`
+    )
+    .join('\n');
 }

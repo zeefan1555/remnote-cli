@@ -33,7 +33,7 @@ When a tag carries required properties, use `remnote-cli rem property set` after
 owning tag/table Rem ID, and the property Rem ID exactly; for dropdown/select values, pass the option Rem ID as a
 `rem_reference` value.
 
-Finally, the client audits the write with strict tag lookup, such as `remnote-cli rem search-by-tag` in direct tagged-result
+Finally, the client audits the write with strict tag lookup, such as `remnote-cli tag query --tag-id` in direct tagged-result
 mode, and records an applied log so future sessions can continue from durable state instead of chat history. This
 pattern works especially well when false negatives are more costly than occasional broad matches, because the purpose
 is better future retrieval and cross-navigation.

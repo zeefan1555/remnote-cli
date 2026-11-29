@@ -658,8 +658,8 @@ export async function readUpdateWorkflow(
         ])) as Record<string, unknown>;
         assertHasField(result, 'remIds', 'update note B add tags');
         const taggedSearch = (await ctx.cli.runExpectSuccess([
-          'rem',
-          'search-by-tag',
+          'tag',
+          'query',
           '--tag-id',
           tagVerificationRemId,
           '--content-mode',
@@ -740,8 +740,8 @@ export async function readUpdateWorkflow(
         ])) as Record<string, unknown>;
         assertHasField(result, 'remIds', 'update note B remove tags');
         const taggedSearch = (await ctx.cli.runExpectSuccess([
-          'rem',
-          'search-by-tag',
+          'tag',
+          'query',
           '--tag-id',
           tagVerificationRemId as string,
           '--content-mode',

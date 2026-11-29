@@ -70,8 +70,20 @@ describe('command specs', () => {
       risk: 'destructive',
       bridge: 'required',
     });
-    expect(commandSpec(specs, 'rem tags update')).toMatchObject({
+    expect(commandSpec(specs, 'tag create')).toMatchObject({
+      risk: 'write',
+      bridge: 'required',
+    });
+    expect(commandSpec(specs, 'tag delete')).toMatchObject({
       risk: 'destructive',
+      bridge: 'required',
+    });
+    expect(commandSpec(specs, 'tag update')).toMatchObject({
+      risk: 'write',
+      bridge: 'required',
+    });
+    expect(commandSpec(specs, 'tag query')).toMatchObject({
+      risk: 'read',
       bridge: 'required',
     });
     expect(commandSpec(specs, 'card create')).toMatchObject({
@@ -96,6 +108,18 @@ describe('command specs', () => {
     expect(commandSpec(specs, 'todo')).toEqual(
       expect.not.objectContaining({ risk: expect.anything(), bridge: expect.anything() })
     );
+  });
+
+  it('keeps Tag CRUD to exactly create, delete, update, and query', () => {
+    expect(
+      commanderPaths(program()).filter((path) => path === 'tag' || path.startsWith('tag '))
+    ).toEqual(['tag', 'tag create', 'tag delete', 'tag query', 'tag update']);
+  });
+
+  it('keeps Card CRUD to exactly create, delete, update, and query', () => {
+    expect(
+      commanderPaths(program()).filter((path) => path === 'card' || path.startsWith('card '))
+    ).toEqual(['card', 'card create', 'card delete', 'card query', 'card update']);
   });
 
   it('adds connection and destructive flags only to applicable actions', () => {
@@ -142,6 +166,8 @@ describe('command specs', () => {
     expect(value.commands).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: 'rem search', kind: 'action', risk: 'read' }),
+        expect.objectContaining({ path: 'tag create', kind: 'action', risk: 'write' }),
+        expect.objectContaining({ path: 'tag query', kind: 'action', risk: 'read' }),
         expect.objectContaining({ path: 'todo', kind: 'group' }),
         expect.objectContaining({ path: 'todo complete', kind: 'action', risk: 'write' }),
       ])

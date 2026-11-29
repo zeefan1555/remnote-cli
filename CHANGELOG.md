@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.38] - 2026-11-29
+
+### Added
+
+- Add a top-level `tag` command group with `create`, `delete`, `update`, and
+  `query` actions for the Tag lifecycle and exact-ID inspection.
+- Add `card delete`, `card update`, and `card query` alongside `card create`.
+  Card updates preserve native card identity and use exact question or answer targets.
+
+### Changed
+
+- Replace `rem search-by-tag` with `tag query`. Tag association changes remain
+  under `rem tags update`; no aliases or compatibility shims are kept.
+- Replace `rem update-answer` with `card update`.
+
 ## [0.1.37] - 2026-11-28
 
 ### Changed

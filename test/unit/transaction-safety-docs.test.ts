@@ -9,7 +9,7 @@ describe('native transaction safety documentation', () => {
       'commands (metadata-only `rem update`, `rem children replace`, and `rem property set`)'
     );
     expect(adr).toContain('`rem update --content`');
-    expect(adr).toContain('`rem update-answer` use one native text setter');
+    expect(adr).toContain('`card update` uses one native text setter');
     expect(adr).toContain('These checks are not an atomic compare-and-swap.');
     expect(adr).not.toContain('commands (`rem update`,');
     expect(adr).not.toContain('same-key replay');

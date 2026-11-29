@@ -33,16 +33,18 @@ describe('native Rem card commands', () => {
     }
   );
 
-  it('exposes card create and keeps native Rem actions plus low-level SDK card help', async () => {
+  it('exposes card CRUD and keeps native Rem actions plus low-level SDK card help', async () => {
     const root = await runCliForTest(['--help']);
-    expect(root.stdout).toMatch(/^\s+card\s+Create review cards/m);
+    expect(root.stdout).toMatch(/^\s+card\s+Create, update, delete, and query review cards/m);
     expect(root.stdout).not.toMatch(/^\s+(?:apply|task|flashcards)(?:\s|$)/m);
     for (const args of [
       ['card', '--help'],
       ['card', 'create', '--help'],
+      ['card', 'delete', '--help'],
+      ['card', 'update', '--help'],
+      ['card', 'query', '--help'],
       ['rem', 'create', '--help'],
       ['rem', 'update', '--help'],
-      ['rem', 'update-answer', '--help'],
       ['rem', 'inspect', '--help'],
       ['sdk', 'card', '--help'],
       ['batch', '--help'],

@@ -1,13 +1,13 @@
 # Pagination
 
-`rem search`, `rem search-by-tag` and single-parent `rem children list` support automatic
+`rem search`, `tag query --tag-id` and single-parent `rem children list` support automatic
 cursor pagination.
 
 ## Complete snapshots
 
 ```bash
 remnote-cli rem search "project plan" --all
-remnote-cli rem search-by-tag --tag-id TAG_ID --all
+remnote-cli tag query --tag-id TAG_ID --all
 remnote-cli rem children list PARENT_ID --all
 ```
 

@@ -774,8 +774,8 @@ export async function createSearchWorkflow(
       assertTruthy(tagPagingRemId, 'search-by-tag paging tag Rem ID should be recorded');
       assertEqual(tagPagingNoteIds.length, 5, 'search-by-tag paging fixture note count');
       const firstPage = (await ctx.cli.runExpectSuccess([
-        'rem',
-        'search-by-tag',
+        'tag',
+        'query',
         '--tag-id',
         tagPagingRemId as string,
         '--result-mode',
@@ -803,8 +803,8 @@ export async function createSearchWorkflow(
       let lastPage = firstPage;
       for (let page = 2; page <= 4 && cursor; page += 1) {
         const nextPage = (await ctx.cli.runExpectSuccess([
-          'rem',
-          'search-by-tag',
+          'tag',
+          'query',
           '--tag-id',
           tagPagingRemId as string,
           '--result-mode',
@@ -916,8 +916,8 @@ export async function createSearchWorkflow(
       );
       assertTruthy(mdTreeRootOnlyTagRemId, 'markdown tree root-only tag Rem ID should be recorded');
       const result = (await ctx.cli.runExpectSuccess([
-        'rem',
-        'search-by-tag',
+        'tag',
+        'query',
         '--tag-id',
         mdTreeRootOnlyTagRemId as string,
         '--content-mode',
@@ -991,8 +991,8 @@ export async function createSearchWorkflow(
         'searchByTagTagRemId should be recorded'
       );
       const result = (await ctx.cli.runExpectSuccess([
-        'rem',
-        'search-by-tag',
+        'tag',
+        'query',
         '--tag-id',
         state.searchByTagTagRemId as string,
         '--content-mode',

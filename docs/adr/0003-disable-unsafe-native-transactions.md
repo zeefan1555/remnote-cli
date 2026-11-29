@@ -33,9 +33,9 @@ Failure reports the recovery key and known IDs and stops without rollback, clean
 or replay. These commands do not promise atomicity or automatic idempotent replay;
 the public task-plan API is removed.
 
-Cards use `rem create` with official text. `rem update --content` and
-`rem update-answer` use one native text setter, preserve card identity,
-scheduling, and available history, and require exact native readback.
+Cards use `card create` with official text. `rem update --content` uses one native
+text setter. `card update` uses one native text setter, preserves card identity,
+scheduling, and available history, and requires exact native readback.
 These checks are not an atomic compare-and-swap. Concurrent edits can occur
 between the hash check, write, and readback.
 

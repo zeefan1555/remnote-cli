@@ -157,8 +157,7 @@ function usage(path: string, command: Command): string {
 function nestedHelpGroup(parent: Command, use: string): string | undefined {
   if (pathOf(parent) !== 'rem') return undefined;
   const name = use.split(' ', 1)[0];
-  if (['read', 'search', 'search-by-tag', 'inspect', 'context'].includes(name))
-    return 'Read commands:';
+  if (['read', 'search', 'inspect', 'context'].includes(name)) return 'Read commands:';
   if (['assert', 'verify'].includes(name)) return 'Verify commands:';
   if (name === 'outline') return 'Structure commands:';
   return 'Write commands:';

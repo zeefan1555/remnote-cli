@@ -59,6 +59,30 @@
       "dynamic": false
     },
     {
+      "path": "card delete",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "destructive",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "card query",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "card update",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
       "path": "completion",
       "kind": "action",
       "helpSection": "knowledge",
@@ -285,23 +309,6 @@
       }
     },
     {
-      "path": "rem search-by-tag",
-      "kind": "action",
-      "helpSection": "knowledge",
-      "risk": "read",
-      "bridge": "required",
-      "dynamic": false,
-      "pagination": {
-        "kind": "cursor",
-        "automatic": true,
-        "arguments": [
-          "all",
-          "max-pages",
-          "page-delay"
-        ]
-      }
-    },
-    {
       "path": "rem tags",
       "kind": "group",
       "helpSection": "knowledge"
@@ -316,14 +323,6 @@
     },
     {
       "path": "rem update",
-      "kind": "action",
-      "helpSection": "knowledge",
-      "risk": "write",
-      "bridge": "required",
-      "dynamic": false
-    },
-    {
-      "path": "rem update-answer",
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "write",
@@ -2773,6 +2772,52 @@
       "kind": "action",
       "helpSection": "knowledge",
       "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "tag",
+      "kind": "group",
+      "helpSection": "knowledge"
+    },
+    {
+      "path": "tag create",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "tag delete",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "destructive",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "tag query",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false,
+      "pagination": {
+        "kind": "cursor",
+        "automatic": true,
+        "arguments": [
+          "all",
+          "max-pages",
+          "page-delay"
+        ]
+      }
+    },
+    {
+      "path": "tag update",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "write",
       "bridge": "required",
       "dynamic": false
     },

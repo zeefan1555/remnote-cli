@@ -206,8 +206,8 @@ async function ensureIntegrationParentNote(
   const byTagResult =
     typeof parentTagRemId === 'string'
       ? ((await cli.runExpectSuccess([
-          'rem',
-          'search-by-tag',
+          'tag',
+          'query',
           '--tag-id',
           parentTagRemId,
           '--limit',
