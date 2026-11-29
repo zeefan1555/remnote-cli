@@ -82,6 +82,7 @@ remnote-cli rem search "topic" --cards-only --include-review-stats
 remnote-cli tag query --tag-id TAG_ID --result-mode tagged
 remnote-cli tag query --rem-id REM_ID
 remnote-cli tag create "Node.js CLI" --parent-id HOME_ID
+remnote-cli rem alias list REM_ID
 remnote-cli rem read REM_ID --content-mode structured --depth 1 --child-limit 100
 remnote-cli rem read REM_ID OTHER_ID --content-mode none
 remnote-cli rem children list ROOT_ID
@@ -146,6 +147,14 @@ and known IDs on failure. They are not atomic and must not be replayed blindly.
 preserves identity and children. `rem tags update` journals direct tags and
 requires the exact expected final set. A failed write or readback is unknown.
 
+`rem alias ensure` idempotently reuses or creates a short native alias on one
+exact Rem and verifies alias-text readback. Alias text has no synthetic Rem ID.
+After ensuring an alias, reference it from `rem update` or `card update` content
+as `[[Alias]]`. RemNote previews the alias text rather than the target card
+title; when the specific card content must remain visible, use exact
+`[[id:<remId>]]` through the update commands instead. If the question is long,
+target its concise answer or definition Rem rather than the question root.
+
 Read `schema PATH` for conditional groups, enum choices, and destructive
 authorization. Exact-target deletion has no --allow-destructive option.
 
@@ -162,6 +171,8 @@ remnote-cli rem children insert
 remnote-cli tag update
 remnote-cli tag delete
 remnote-cli rem tags update
+remnote-cli rem alias ensure
+remnote-cli rem alias list
 remnote-cli rem document status
 remnote-cli rem move
 remnote-cli rem outline collapse

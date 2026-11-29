@@ -49,6 +49,33 @@ export interface CreateNoteParams {
   aliases?: string[];
 }
 
+export interface ListAliasesParams {
+  remId: string;
+}
+
+export interface ListAliasesResult {
+  remId: string;
+  title: string;
+  aliases: string[];
+}
+
+export interface EnsureAliasParams {
+  remId: string;
+  text: string;
+}
+
+export interface EnsureAliasResult extends ListAliasesResult {
+  status: 'verified';
+  alias: string;
+  changed: boolean;
+}
+
+interface UnverifiedWriteFailure {
+  subtype: string;
+  message: string;
+  hint: string;
+}
+
 export type TagKind = 'concept' | 'folder';
 
 export interface CreateTagParams {
@@ -2459,7 +2486,7 @@ export class RemAdapter {
     input: unknown,
     fn: (remember: (remIds: string[]) => Promise<void>) => Promise<T>,
     beforeMutation?: () => void,
-    uncertainOnFailure = false,
+    uncertainOnFailure: boolean | UnverifiedWriteFailure = false,
     snapshot?: { directTagIds: string[]; expectedTagIds: string[] }
   ): Promise<T> {
     this.assertWriteEnabled(beforeMutation);
@@ -2505,20 +2532,25 @@ export class RemAdapter {
           ? 'Write outcome unknown; destructive write may have partially completed or completed before the error'
           : 'Additive writes may be partial';
       if (uncertainOnFailure) {
-        throw new CliFailure(
-          'unknown_outcome',
-          'card_create_unverified',
-          'Card creation could not be verified; read the known Rem IDs before another write.',
-          {
-            retryable: false,
-            details: {
-              recoveryKey: key,
-              knownRemIds: entry.remIds,
-              reason: error instanceof Error ? error.message : String(error),
-            },
-            cause: error,
-          }
-        );
+        const failure =
+          typeof uncertainOnFailure === 'object'
+            ? uncertainOnFailure
+            : {
+                subtype: 'card_create_unverified',
+                message:
+                  'Card creation could not be verified; read the known Rem IDs before another write.',
+                hint: 'Read the known Rem IDs before making another write.',
+              };
+        throw new CliFailure('unknown_outcome', failure.subtype, failure.message, {
+          hint: failure.hint,
+          retryable: false,
+          details: {
+            recoveryKey: key,
+            knownRemIds: entry.remIds,
+            reason: error instanceof Error ? error.message : String(error),
+          },
+          cause: error,
+        });
       }
       throw new Error(
         `${error instanceof Error ? error.message : String(error)}. ${outcome}; no rollback or retry was attempted. Recovery key: ${key}; known Rem IDs: ${entry.remIds.join(', ') || 'none returned'}. Read back before retry.`,
@@ -2701,6 +2733,14 @@ export class RemAdapter {
 
   private normalizeAliasText(value: string): string {
     return value.trim().replace(/\s+/g, ' ');
+  }
+
+  private normalizeAliasList(values: string[]): string[] {
+    return [
+      ...new Set(
+        values.map((value) => this.normalizeAliasText(value)).filter((value) => value.length > 0)
+      ),
+    ];
   }
 
   private parseAliases(value: unknown, fieldName: string): string[] {
@@ -3250,6 +3290,75 @@ export class RemAdapter {
         );
       return { remIds: [created._id], titles: [title], kind };
     });
+  }
+
+  async listAliases(params: ListAliasesParams): Promise<ListAliasesResult> {
+    const remId = this.requireNonEmptyString(params.remId, 'remId');
+    const rem = await this.plugin.rem.findOne(remId);
+    if (!rem) throw new CliFailure('not_found', 'rem_not_found', `Rem not found: ${remId}`);
+    const [{ title }, aliases] = await Promise.all([
+      this.getTitleAndDetail(rem),
+      this.getAliases(rem),
+    ]);
+    return { remId, title, aliases: this.normalizeAliasList(aliases) };
+  }
+
+  async ensureAlias(params: EnsureAliasParams): Promise<EnsureAliasResult> {
+    this.assertWriteEnabled();
+    const remId = this.requireNonEmptyString(params.remId, 'remId');
+    const [alias] = this.parseAliases([params.text], 'alias');
+    const rem = await this.plugin.rem.findOne(remId);
+    if (!rem) throw new CliFailure('not_found', 'rem_not_found', `Rem not found: ${remId}`);
+
+    const [{ title }, aliasesBefore] = await Promise.all([
+      this.getTitleAndDetail(rem),
+      this.getAliases(rem),
+    ]);
+    const normalizedBefore = this.normalizeAliasList(aliasesBefore);
+    if (normalizedBefore.includes(alias)) {
+      return {
+        status: 'verified',
+        remId,
+        title,
+        alias,
+        changed: false,
+        aliases: normalizedBefore,
+      };
+    }
+
+    return await this.runJournaledWrite(
+      'additive',
+      'ensure_alias',
+      params,
+      async (remember) => {
+        await remember([remId]);
+        this.assertWriteEnabled();
+        const writtenAlias = await rem.getOrCreateAliasWithText(this.textToRichText(alias));
+        const writtenText = writtenAlias
+          ? this.normalizeAliasText(await this.extractText(writtenAlias.text))
+          : '';
+        if (writtenText !== alias) throw new Error(`Failed to create alias: ${alias}`);
+
+        const aliasesAfter = this.normalizeAliasList(await this.getAliases(rem));
+        if (!aliasesAfter.includes(alias)) {
+          throw new Error(`Alias readback did not contain the requested text: ${alias}`);
+        }
+        return {
+          status: 'verified' as const,
+          remId,
+          title,
+          alias,
+          changed: true,
+          aliases: aliasesAfter,
+        };
+      },
+      undefined,
+      {
+        subtype: 'alias_ensure_unverified',
+        message: 'Alias creation could not be verified; read the owning Rem before another write.',
+        hint: 'Run rem alias list for the owning Rem ID before retrying.',
+      }
+    );
   }
 
   private async requireTagRem(

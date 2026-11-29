@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.40] - 2026-11-29
+
+### Added
+
+- Add `rem alias list` and idempotent `rem alias ensure` commands for short
+  native aliases. Alias text can then be referenced from `rem update` or
+  `card update` content with `[[Alias]]`, while the existing exact-ID
+  `[[id:<remId>]]` form remains unchanged and should be used when a reference
+  must expose the target card's content instead of the alias text. For a long
+  question, target its concise answer or definition Rem directly.
+
 ## [0.1.39] - 2026-11-29
 
 - Remove transaction-dependent high-level writes and duplicate state verification commands.

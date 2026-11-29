@@ -39,7 +39,9 @@ admits RemNote's sandboxed and marketplace plugin hosts while rejecting missing,
 lookalike and unrelated browser origins; it does not isolate native local processes
 that can forge headers.
 
-`rem create` uses official text for Rems and cards. `rem update --content` and
+`rem alias list|ensure` manages native text aliases without inventing IDs; short
+references are written through existing `rem update` or `card update` content as
+`[[Alias]]`. `rem create` uses official text for Rems and cards. `rem update --content` and
 `rem update-answer` require current raw-text hashes and verify card identity,
 scheduling, and available history. `rem inspect --fields cards,rawCards` reads
 these facts. Generic low-level `sdk card` inspection remains separate.

@@ -140,6 +140,27 @@
       "helpSection": "knowledge"
     },
     {
+      "path": "rem alias",
+      "kind": "group",
+      "helpSection": "knowledge"
+    },
+    {
+      "path": "rem alias ensure",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem alias list",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
       "path": "rem children",
       "kind": "group",
       "helpSection": "knowledge"
