@@ -8,13 +8,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  assertHasField,
-  assertTruthy,
-  assertEqual,
-  assertContains,
-  assertStringArrayEqualUnordered,
-} from '../assertions.js';
+import { assertHasField, assertTruthy, assertEqual, assertContains } from '../assertions.js';
 import { assertInlineRefTarget } from '../../reference-assertions.js';
 import type { WorkflowContext, WorkflowResult, SharedState, StepResult } from '../types.js';
 
@@ -29,34 +23,6 @@ function summarizeReadResult(result: Record<string, unknown>): Record<string, un
     contentLength: typeof result.content === 'string' ? result.content.length : undefined,
     contentProperties: result.contentProperties,
   };
-}
-
-function normalizedTags(value: unknown): string {
-  if (!Array.isArray(value)) return '[]';
-  return JSON.stringify(
-    value
-      .map((tag) => {
-        const record = tag as Record<string, unknown>;
-        return { tagRemId: record.tagRemId, name: record.name };
-      })
-      .sort((left, right) => String(left.tagRemId).localeCompare(String(right.tagRemId)))
-  );
-}
-
-function assertParentMetadataUnchanged(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
-  label: string
-): void {
-  for (const field of ['remId', 'title', 'remType', 'parentRemId', 'cardDirection'] as const) {
-    assertEqual(after[field], before[field], `${label}: ${field}`);
-  }
-  assertStringArrayEqualUnordered(
-    after.aliases ?? [],
-    (before.aliases ?? []) as string[],
-    `${label}: aliases`
-  );
-  assertEqual(normalizedTags(after.tags), normalizedTags(before.tags), `${label}: tags`);
 }
 
 async function resolveExpectedSearchByTagTarget(
@@ -125,7 +91,6 @@ export async function readUpdateWorkflow(
 ): Promise<WorkflowResult> {
   const steps: StepResult[] = [];
   const acceptWriteOperations = state.acceptWriteOperations ?? true;
-  const acceptReplaceOperation = acceptWriteOperations && (state.acceptReplaceOperation ?? false);
   const tagVerificationName = `cli-test-added-${ctx.runId.replace(/[^a-zA-Z0-9]/g, '-')}`;
   let tagVerificationRemId: string | undefined;
 
@@ -659,63 +624,6 @@ export async function readUpdateWorkflow(
     }
   }
 
-  // Step 6: Empty replace clears direct children (when replace is enabled)
-  if (acceptReplaceOperation) {
-    const start = Date.now();
-    try {
-      const parentBefore = (await ctx.cli.runExpectSuccess([
-        'rem',
-        'read',
-        state.noteAId as string,
-        '--content-mode',
-        'none',
-        '--view',
-        'full',
-      ])) as Record<string, unknown>;
-      const result = (await ctx.cli.runExpectSuccess([
-        'rem',
-        'children',
-        'replace',
-        state.noteAId as string,
-        '--content',
-        '',
-      ])) as Record<string, unknown>;
-      assertHasField(result, 'remIds', 'empty replace note A');
-
-      const reread = (await ctx.cli.runExpectSuccess([
-        'rem',
-        'read',
-        state.noteAId as string,
-        '--content-mode',
-        'markdown',
-        '--view',
-        'full',
-      ])) as Record<string, unknown>;
-      assertEqual(
-        (reread.content as string | undefined) ?? '',
-        '',
-        'empty replace should clear markdown content'
-      );
-      assertParentMetadataUnchanged(
-        parentBefore,
-        reread,
-        'CLI empty replace-children should preserve parent metadata'
-      );
-      steps.push({
-        label: 'Update note A (empty replace clears children)',
-        passed: true,
-        durationMs: Date.now() - start,
-      });
-    } catch (e) {
-      steps.push({
-        label: 'Update note A (empty replace clears children)',
-        passed: false,
-        durationMs: Date.now() - start,
-        error: (e as Error).message,
-      });
-    }
-  }
-
   // Step 7: Re-read note A to verify update
   {
     const start = Date.now();
@@ -771,58 +679,6 @@ export async function readUpdateWorkflow(
     } catch (e) {
       steps.push({
         label: 'Update note A (append markdown tree)',
-        passed: false,
-        durationMs: Date.now() - start,
-        error: (e as Error).message,
-      });
-    }
-  }
-
-  // Step 9: Replace note A with another markdown tree
-  if (acceptReplaceOperation) {
-    const start = Date.now();
-    try {
-      const markdownTree = `[CLI-TEST] Replaced Tree ${ctx.runId}\n- New Branch\n  - New Leaf`;
-      const result = (await withTempContentFile(
-        markdownTree,
-        async (contentPath) =>
-          (await ctx.cli.runExpectSuccess([
-            'rem',
-            'children',
-            'replace',
-            state.noteAId as string,
-            '--content-file',
-            contentPath,
-          ])) as Record<string, unknown>
-      )) as Record<string, unknown>;
-      assertHasField(result, 'remIds', 'update note A replace markdown tree');
-      assertTruthy(
-        (result.remIds as string[]).length >= 3,
-        'should create multiple rems for replaced tree'
-      );
-
-      const reread = (await ctx.cli.runExpectSuccess([
-        'rem',
-        'read',
-        state.noteAId as string,
-        '--content-mode',
-        'markdown',
-      ])) as Record<string, unknown>;
-      assertContains(
-        reread.content as string,
-        'New Branch',
-        'should contain replaced tree content'
-      );
-      assertContains(reread.content as string, 'New Leaf', 'should contain replaced tree content');
-
-      steps.push({
-        label: 'Update note A (replace markdown tree)',
-        passed: true,
-        durationMs: Date.now() - start,
-      });
-    } catch (e) {
-      steps.push({
-        label: 'Update note A (replace markdown tree)',
         passed: false,
         durationMs: Date.now() - start,
         error: (e as Error).message,

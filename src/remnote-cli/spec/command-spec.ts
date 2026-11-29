@@ -29,7 +29,7 @@ export interface CommandInputSchema {
   type: 'object';
   properties: Record<string, PropertySchema>;
   required: string[];
-  constraints: CommandInputConstraint[];
+  constraints?: CommandInputConstraint[];
 }
 
 interface CommandSpecBase {
@@ -55,7 +55,6 @@ export interface CommandActionSpec extends CommandSpecBase {
   kind: 'action';
   risk: CommandRisk;
   destructiveAuthorization?: DestructiveAuthorization;
-  constraints?: CommandInputConstraint[];
   bridge: BridgeRequirement;
   dynamic: boolean;
   pagination?: PaginationSpec;
@@ -159,7 +158,7 @@ function inputSchema(
     type: 'object',
     properties,
     required: [...required].sort(),
-    constraints,
+    ...(constraints.length > 0 ? { constraints } : {}),
   };
 }
 
@@ -218,7 +217,6 @@ function commandSpecFor(program: Command, entry: CatalogEntry): CommandSpec {
     ...(entry.destructiveAuthorization === undefined
       ? {}
       : { destructiveAuthorization: entry.destructiveAuthorization }),
-    ...(entry.constraints === undefined ? {} : { constraints: entry.constraints }),
     bridge: entry.bridge,
     dynamic: entry.dynamic ?? false,
     ...(entry.pagination === undefined ? {} : { pagination: entry.pagination }),

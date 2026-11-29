@@ -228,10 +228,9 @@ See [Read receipts](docs/guides/read-receipts.md) for request fields and receipt
 remnote-cli rem inspect REM_ID --fields markdown,tags,cards,children
 remnote-cli rem inspect REM_ID --fields elements,isCardItem,hasCardStructure
 remnote-cli rem inspect CARD_REM_ID --fields cards,rawCards
-remnote-cli rem inspect REM_ID --expect /tmp/rules.json --strict
 ```
 
-Rules can compare exact fields, counts, hashes, and nested values. Without `--strict`, rule failures still appear in the result but do not change the exit code. Use [state verification](docs/guides/state-verification.md) to author reusable rules.
+Use `rem verify scope` for reusable evidence checks. See [state verification](docs/guides/state-verification.md).
 
 ### Replace existing Rem text
 
@@ -248,11 +247,10 @@ remnote-cli rem update QUESTION_REM_ID --content - --expected-text-hash CURRENT_
 ```
 
 Both content commands require a 64-character lowercase SHA-256 hash of the current
-raw rich text. Obtain `textHash` from `rem context --request` with the target in `remIds`.
+raw rich text. Obtain `textHash` from `rem inspect`, `card query`, or `rem context --request`.
 Do not use the displayed title, Markdown, or `rem inspect`'s `cards[].hash` as the text hash.
 Content accepts Markdown and the same `[[id:<remId>]]` native references as `rem create`.
-`--content -` reads UTF-8 stdin. `--content` cannot be combined with `--title`,
-`--add-aliases`, or `--remove-aliases`. Run separate commands for text and metadata updates.
+`--content` and `--question` accept `-` to read UTF-8 stdin.
 
 Each content update uses one text setter without an outer transaction, then verifies
 raw text, parent, children, card-item status, CardIDs, creation time, scheduling, and
@@ -261,7 +259,6 @@ verification facts. Missing SDK history remains `null`, not an invented empty hi
 `rem inspect --fields cards,rawCards` already reads these review facts. No new card
 inspection command is needed. Reads and the write are not atomic. A failed or lost
 write/readback reports `unknown_outcome`. Inspect the exact IDs before another write.
-Metadata-only title and alias updates keep their existing behavior.
 
 ## Work with native TODOs
 
