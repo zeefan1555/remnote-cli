@@ -100,9 +100,10 @@ describe('DeleteRemSchema', () => {
       remId: 'rem-1',
       dryRun: true,
     });
-    expect(() => DeleteRemSchema.parse({ remId: 'rem-1', dryRun: false })).toThrow(
-      'expectedTitle is required'
-    );
+    expect(DeleteRemSchema.parse({ remId: 'rem-1', dryRun: false })).toEqual({
+      remId: 'rem-1',
+      dryRun: false,
+    });
     expect(
       DeleteRemSchema.parse({ remId: 'rem-1', dryRun: false, expectedTitle: 'Exact title' })
     ).toMatchObject({ dryRun: false, expectedTitle: 'Exact title' });

@@ -736,14 +736,15 @@ Preview or permanently delete one exact Rem and all descendants.
 
 ```bash
 remnote-cli rem delete <rem-id>
-remnote-cli rem delete <rem-id> --apply --expected-title "Exact title" --allow-destructive
+remnote-cli rem delete <rem-id> --expected-title "Exact title"
+remnote-cli rem delete <rem-id> --dry-run
 ```
 
-Preview returns the current title. Apply requires that exact title and explicit
-destructive authorization. The command removes descendants leaf-first, then the
-target, and verifies every exact Rem ID. The durable journal records the full
-subtree. An uncertain response is `unknown_outcome`; read the IDs before trying
-again.
+The command deletes by default. `--dry-run` returns the current title without
+writing. When `--expected-title` is provided, the current title must match before
+deletion. The command removes descendants leaf-first, then the target, and
+verifies every exact Rem ID. The durable journal records the full subtree. An
+uncertain response is `unknown_outcome`; read the IDs before trying again.
 
 If the command resolves but the target and every loaded descendant remain
 unchanged, the error subtype is `delete_confirmation_pending_or_not_applied`.

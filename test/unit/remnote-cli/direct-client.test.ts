@@ -303,7 +303,7 @@ describe('local business dispatch', () => {
 
     const exitCode = await runProgram(
       program,
-      ['node', 'remnote-cli', 'rem', 'delete', 'preview-rem'],
+      ['node', 'remnote-cli', 'rem', 'delete', 'preview-rem', '--dry-run'],
       runtime
     );
     expect(exitCode).toBe(3);
