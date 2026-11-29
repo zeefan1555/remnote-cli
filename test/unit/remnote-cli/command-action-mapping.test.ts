@@ -1117,19 +1117,13 @@ describe('command bridge action mapping', () => {
     executeSpy.mockRestore();
   });
 
-  it('maps rem delete preview and guarded apply', async () => {
-    const preview = await runCommand(['rem', 'delete', 'rem-1']);
-    expect(preview).toHaveBeenCalledWith('delete_rem', { remId: 'rem-1', dryRun: true });
-    preview.mockRestore();
-
+  it('deletes by default and supports an explicit preview', async () => {
     const apply = await runCommand([
       'rem',
       'delete',
       'rem-1',
-      '--apply',
       '--expected-title',
       'Expected title',
-      '--allow-destructive',
     ]);
     expect(apply).toHaveBeenCalledWith('delete_rem', {
       remId: 'rem-1',
@@ -1137,6 +1131,10 @@ describe('command bridge action mapping', () => {
       expectedTitle: 'Expected title',
     });
     apply.mockRestore();
+
+    const preview = await runCommand(['rem', 'delete', 'rem-1', '--dry-run']);
+    expect(preview).toHaveBeenCalledWith('delete_rem', { remId: 'rem-1', dryRun: true });
+    preview.mockRestore();
   });
 
   it('maps move-note --apply with sibling position', async () => {

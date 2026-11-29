@@ -482,16 +482,7 @@ export const DeleteRemSchema = z
       .optional()
       .describe('Require this exact current title before deletion'),
   })
-  .strict()
-  .superRefine((value, ctx) => {
-    if (!value.dryRun && value.expectedTitle === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'expectedTitle is required for rem delete --apply',
-        path: ['expectedTitle'],
-      });
-    }
-  });
+  .strict();
 
 export const InsertChildrenSchema = z
   .object({

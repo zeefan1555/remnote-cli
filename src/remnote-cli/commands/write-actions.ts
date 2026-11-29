@@ -332,32 +332,31 @@ export function registerDeleteCommand(
   parent: Command
 ): void {
   const subprogram = catalog.action(parent, 'delete <rem-id>', {
-    description: 'Preview or delete one exact Rem and all of its descendants',
+    description: 'Delete one exact Rem and all of its descendants',
     risk: 'destructive',
     bridge: 'required',
   });
   const validate = (value: string) => validateNotFlag(value, subprogram);
 
   subprogram
-    .option('--apply', 'Delete the Rem. Without this flag, the command runs as a preview.')
+    .option('--dry-run', 'Preview deletion without writing')
     .option('--expected-title <text>', 'Require this exact current title when applying', validate)
     .addHelpText(
       'after',
       [
         '',
-        'Preview is the default and performs no writes.',
-        'Apply requires --allow-destructive and --expected-title, then reads the exact Rem ID back to confirm absence.',
+        'The command deletes by default. Use --dry-run to preview without writing.',
+        'When provided, --expected-title must match the current title before deletion.',
         'Deletion removes descendants leaf-first, then the target, and verifies each exact Rem ID.',
-        'If a non-empty Rem remains unchanged, RemNote may be waiting for a native delete confirmation. Finish or cancel it before inspecting again.',
       ].join('\n')
     )
-    .action(async (remId: string, opts: { apply?: boolean; expectedTitle?: string }) => {
+    .action(async (remId: string, opts: { dryRun?: boolean; expectedTitle?: string }) => {
       const format: OutputFormat = program.opts().text ? 'text' : 'json';
-      const client = createCommandClient(program);
+      const client = createCommandClient(program, { allowDestructive: true });
       try {
         const result = await client.execute('delete_rem', {
           remId,
-          dryRun: opts.apply !== true,
+          dryRun: opts.dryRun === true,
           ...(opts.expectedTitle === undefined ? {} : { expectedTitle: opts.expectedTitle }),
         });
         emit(

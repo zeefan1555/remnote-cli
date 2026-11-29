@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.37] - 2026-11-28
+
+### Changed
+
+- Make `rem delete <rem-id>` delete immediately. Preview now requires explicit
+  `--dry-run`, and the command no longer requires `--allow-destructive`, `--apply`,
+  or `--expected-title`.
+
 ## [0.1.36] - 2026-11-28
 
 ### Changed
