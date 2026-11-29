@@ -25,6 +25,8 @@ const operations = {
   create_note: ['createNote', schemas.CreateNoteSchema],
   create_card: ['createCard', schemas.CreateNoteSchema],
   create_tag: ['createTag', schemas.CreateTagSchema],
+  list_aliases: ['listAliases', schemas.ListAliasesSchema],
+  ensure_alias: ['ensureAlias', schemas.EnsureAliasSchema],
   update_tag: ['updateTag', schemas.UpdateTagSchema],
   delete_tag: ['deleteTag', schemas.DeleteTagSchema],
   append_journal: ['appendJournal', schemas.AppendJournalSchema],
@@ -59,6 +61,7 @@ const READ_ONLY_ACTIONS = new Set([
   'verify_scope',
   'inspect_state',
   'powerup_get',
+  'list_aliases',
   'get_media',
   'list_todos',
 ]);

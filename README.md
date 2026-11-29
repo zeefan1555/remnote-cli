@@ -190,6 +190,22 @@ remnote-cli rem tags update REM_ID --add-tag-ids TAG_ID
 `rem tags update`. All IDs are exact; `tag create` defaults to a Concept and
 supports `--kind folder` for taxonomy roots.
 
+## Create short native references
+
+Aliases let a Rem be referenced by a short, stable term such as `Delta` while
+keeping the full native target. Alias text is a value and does not have a
+synthetic Rem ID.
+
+```bash
+remnote-cli rem alias ensure TARGET_REM_ID Delta
+remnote-cli rem alias list TARGET_REM_ID
+```
+
+`rem alias ensure` is idempotent: it reuses an existing normalized alias or
+creates and verifies a missing one without replacing the target. After the alias
+exists, write it in ordinary content with `[[Delta]]` through `rem update` or
+`card update`. Exact-ID references continue to use `[[id:<remId>]]`.
+
 ## Gather bounded context
 
 `rem context` reads a bounded set of Rems in one bridge session. Save the request as JSON, then pass it by path or through stdin.

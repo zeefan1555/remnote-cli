@@ -106,6 +106,26 @@ export const CreateNoteSchema = z
     }
   });
 
+const AliasTextSchema = z
+  .string()
+  .refine((value) => normalizeAliasText(value).length > 0, {
+    message: 'Alias text must not be empty after whitespace normalization',
+  })
+  .describe('Exact native alias text');
+
+export const ListAliasesSchema = z
+  .object({
+    remId: z.string().trim().min(1).describe('Exact Rem ID whose native aliases should be read'),
+  })
+  .strict();
+
+export const EnsureAliasSchema = z
+  .object({
+    remId: z.string().trim().min(1).describe('Exact Rem ID that owns the native alias'),
+    text: AliasTextSchema,
+  })
+  .strict();
+
 export const CreateTagSchema = z
   .object({
     title: z

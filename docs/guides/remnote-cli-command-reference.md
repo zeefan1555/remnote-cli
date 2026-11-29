@@ -181,6 +181,43 @@ remnote-cli rem create --title "Biology Terms" --content-file /tmp/biology.md
 remnote-cli rem create --title "Biology Terms" --content "# Terms 1\n- Item 1\n  - Item 2"
 ```
 
+## rem alias list
+
+Read the native aliases owned by one exact Rem.
+
+```bash
+remnote-cli rem alias list <rem-id>
+```
+
+The result contains the owning `remId`, the current title, and normalized alias
+text. Native aliases are text values; the command does not synthesize alias IDs.
+
+## rem alias ensure
+
+Reuse or create one native alias on an exact Rem.
+
+```bash
+remnote-cli rem alias ensure <rem-id> <alias-text>
+```
+
+The operation is idempotent after whitespace normalization. An existing alias is
+returned with `changed:false`; a missing alias is created and verified through a
+fresh alias readback with `changed:true`. The command journals the owning Rem ID
+and never replaces the Rem or its children.
+
+After an alias exists, use it as a short native reference in ordinary text:
+
+```bash
+remnote-cli rem alias ensure TARGET_REM_ID Delta
+remnote-cli card update CARD_REM_ID \
+  --answer-rem-id ANSWER_REM_ID \
+  --answer '参见 [[Delta]]。' \
+  --expected-text-hash CURRENT_ANSWER_TEXT_HASH
+```
+
+Exact-ID references continue to use `[[id:<remId>]]`. Use `rem update` for a
+normal Rem or `card update` for a card question or existing answer.
+
 ## tag create
 
 Create one native Tag Rem with an exact parent and type. Concept is the default;

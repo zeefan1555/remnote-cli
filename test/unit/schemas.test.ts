@@ -6,6 +6,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   CreateNoteSchema,
+  ListAliasesSchema,
+  EnsureAliasSchema,
   CreateTagSchema,
   UpdateTagSchema,
   DeleteTagSchema,
@@ -177,6 +179,23 @@ describe('CreateNoteSchema', () => {
     expect(() => CreateNoteSchema.parse({ title: 'Test', aliases: 'Alias' })).toThrow();
     expect(() => CreateNoteSchema.parse({ title: 'Test', aliases: ['   '] })).toThrow(
       'Aliases must not be empty after whitespace normalization'
+    );
+  });
+});
+
+describe('alias schemas', () => {
+  it('requires one exact Rem ID for alias reads', () => {
+    expect(ListAliasesSchema.parse({ remId: 'rem-1' })).toEqual({ remId: 'rem-1' });
+    expect(() => ListAliasesSchema.parse({ remId: '   ' })).toThrow();
+  });
+
+  it('requires non-empty normalized alias text for ensure', () => {
+    expect(EnsureAliasSchema.parse({ remId: 'rem-1', text: ' Delta ' })).toEqual({
+      remId: 'rem-1',
+      text: ' Delta ',
+    });
+    expect(() => EnsureAliasSchema.parse({ remId: 'rem-1', text: '   ' })).toThrow(
+      'Alias text must not be empty after whitespace normalization'
     );
   });
 });
