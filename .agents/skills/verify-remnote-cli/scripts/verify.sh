@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # verify-remnote-cli：构建并驱动本仓库的 remnote-cli，离线、隔离配置，不连真实 RemNote。
-# 用法: verify.sh [all|build|unit|cli|offline] [证据目录]
+# 用法: verify.sh [all|build|unit|cli|offline|surface] [证据目录]
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"
 CLI="$ROOT"
@@ -25,12 +25,13 @@ expect(){ local want="$1" re="$2"; shift 2; local out code; out="$(rc "$@" 2>&1)
 
 build(){ node --version; cd "$CLI" && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build; }
 unit(){ cd "$CLI" && npm test; }
-cli(){ expect 0 "^[0-9]+\.[0-9]+\.[0-9]+" --version && expect 0 "Direct RemNote SDK automation" --help && expect 0 "Usage: remnote-cli card create" card create --help && expect 0 "Question >>>" card create --help && expect 0 "Usage: remnote-cli rem create" rem create --help && expect 0 "Usage: remnote-cli rem update" rem update --help && expect 0 "Usage: remnote-cli rem update-answer" rem update-answer --help && expect 0 "Usage: remnote-cli rem inspect" rem inspect --help && expect 2 '"subtype": "unknown_subcommand"' card apply && expect 0 '"path": "rem search"' schema rem.search && expect 0 "Usage: remnote-cli sdk card" sdk card --help; }
+cli(){ expect 0 "^[0-9]+\.[0-9]+\.[0-9]+" --version && expect 0 "Direct RemNote SDK automation" --help && expect 0 "Usage: remnote-cli card create" card create --help && expect 0 "Question >>>" card create --help && expect 0 "Usage: remnote-cli card update" card update --help && expect 0 "Usage: remnote-cli rem create" rem create --help && expect 0 "Usage: remnote-cli rem update" rem update --help && expect 0 "Usage: remnote-cli rem inspect" rem inspect --help && expect 2 '"subtype": "unknown_subcommand"' card apply && expect 0 '"path": "rem search"' schema rem.search && expect 0 "Usage: remnote-cli sdk card" sdk card --help; }
 offline(){ expect 0 '"offline": true' doctor --offline; }
+surface(){ cd "$CLI" && node .agents/skills/verify-remnote-cli/scripts/verify-command-groups.mjs --all --no-build; }
 
 case "$MODE" in
-  all) step build build; step unit unit; step cli cli; step offline offline ;;
-  build|unit|cli|offline) [ -f "$CLI/dist/remnote-cli/index.js" ] || [ "$MODE" = build ] || [ "$MODE" = unit ] || step build build; step "$MODE" "$MODE" ;;
+  all) step build build; step unit unit; step cli cli; step offline offline; step surface surface ;;
+  build|unit|cli|offline|surface) [ -f "$CLI/dist/remnote-cli/index.js" ] || [ "$MODE" = build ] || [ "$MODE" = unit ] || step build build; step "$MODE" "$MODE" ;;
   *) echo "未知模式 $MODE"; exit 2 ;;
 esac
 outcome=passed; [ ${#fails[@]} = 0 ] || outcome=failed

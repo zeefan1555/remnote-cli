@@ -50,6 +50,15 @@ Required proof scopes cannot be narrowed merely to pass.
 
 ## Verification
 
+Command-family changes start with the matching project Skill under
+`.agents/skills/verify-<command>/SKILL.md`. The router at
+`.agents/skills/verify-remnote-cli/SKILL.md` links every top-level family. Run the
+full formal surface check with
+`node .agents/skills/verify-remnote-cli/scripts/verify-command-groups.mjs --all`.
+It builds the current checkout, uses isolated state, and verifies the complete
+help, contract, schema, completion, risk, Bridge, and SDK navigation surface
+without connecting to RemNote.
+
 ```bash
 npm run typecheck
 npm run check:version
