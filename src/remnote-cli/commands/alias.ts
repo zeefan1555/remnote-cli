@@ -66,12 +66,11 @@ export function registerAliasCommands(
       [
         '',
         'The operation is idempotent for normalized alias text. An existing alias is reused without a write; a missing alias is created and read back.',
-        'Aliases are text values and do not expose synthetic Rem IDs. Reference an ensured alias from content with [[Alias]].',
-        'When the reference must show a specific card or Rem, use exact [[id:<remId>]] through rem update or card update instead; RemNote previews an alias as its alias text.',
-        'If the target question is long, reference its exact concise answer/definition Rem rather than the question root or a bare alias.',
+        'SDK 0.0.46 returns alias text without the native alias ID.',
+        'To replace one literal label with the native short card reference, use ref create.',
         'Example:',
         '  remnote-cli rem alias ensure TARGET_REM_ID Delta',
-        "  remnote-cli card update CARD_REM_ID --answer-rem-id ANSWER_REM_ID --answer 'See [[Delta]]' --expected-text-hash HASH",
+        '  remnote-cli ref create REM_ID --target-id TARGET_REM_ID --label Delta --expected-text-hash HASH',
       ].join('\n')
     );
   ensure.action(async (remId: string, aliasText: string) => {

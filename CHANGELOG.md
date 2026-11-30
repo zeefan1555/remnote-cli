@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.41] - 2026-11-30
+
+### Added
+
+- Add `ref create` for replacing one literal label with a native alias reference
+  to a card. Reuse alias IDs already present in native references, verify the
+  target card and one-write readback, and allow an exact `--alias-id` when the
+  SDK cannot recover an unused alias ID.
+
 ## [0.1.40] - 2026-11-29
 
 ### Added

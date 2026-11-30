@@ -70,6 +70,49 @@ export interface EnsureAliasResult extends ListAliasesResult {
   changed: boolean;
 }
 
+export interface CreateReferenceParams {
+  remId: string;
+  targetRemId: string;
+  label: string;
+  aliasId?: string;
+  expectedTextHash: string;
+}
+
+export interface CreateReferenceResult {
+  status: 'verified';
+  changed: boolean;
+  remId: string;
+  targetRemId: string;
+  label: string;
+  aliasId: string;
+  aliasIdSource: 'container_reference' | 'knowledge_base_reference' | 'provided';
+  beforeTextHash: string;
+  textHash: string;
+  parentRemId: string | null;
+  childrenRemIds: string[];
+  isCardItem: boolean;
+  cardIds: string[];
+  rawCards: InspectedRawCard[];
+  verification: {
+    text: true;
+    aliasReference: true;
+    targetCard: true;
+    parent: true;
+    children: true;
+    cardItem: true;
+    cardIdentity: true;
+    scheduling: true;
+    availableHistory: true;
+  };
+}
+
+type AliasReferenceElement = {
+  i: 'q';
+  _id: string;
+  aliasId: string;
+  pin?: boolean;
+};
+
 interface UnverifiedWriteFailure {
   subtype: string;
   message: string;
@@ -540,6 +583,7 @@ const DEFAULT_SEARCH_MAX_CONTENT_LENGTH = 3000;
 
 /** Default max content length for read markdown rendering. */
 const DEFAULT_READ_MAX_CONTENT_LENGTH = 100000;
+const MAX_ALIAS_REFERENCE_SCAN = 500;
 
 /** Default depth for search content rendering. */
 const DEFAULT_SEARCH_DEPTH = 1;
@@ -1130,6 +1174,53 @@ export class RemAdapter {
     }
 
     return { title: title.text, inlineRefs: title.inlineRefs };
+  }
+
+  private aliasReferenceIds(
+    richText: RichTextInterface | undefined,
+    targetRemId: string
+  ): string[] {
+    if (!Array.isArray(richText)) return [];
+    const ids = new Set<string>();
+    for (const element of richText) {
+      if (!element || typeof element !== 'object') continue;
+      const candidate = element as Record<string, unknown>;
+      if (
+        candidate.i === 'q' &&
+        candidate._id === targetRemId &&
+        typeof candidate.aliasId === 'string' &&
+        candidate.aliasId.length > 0
+      )
+        ids.add(candidate.aliasId);
+    }
+    return [...ids];
+  }
+
+  private countTextOccurrences(richText: RichTextInterface | undefined, label: string): number {
+    if (!Array.isArray(richText) || label.length === 0) return 0;
+    let count = 0;
+    for (const element of richText) {
+      const text =
+        typeof element === 'string'
+          ? element
+          : element && typeof element === 'object' && element.i === 'm'
+            ? element.text
+            : undefined;
+      if (typeof text !== 'string') continue;
+      let offset = 0;
+      while ((offset = text.indexOf(label, offset)) !== -1) {
+        count += 1;
+        offset += label.length;
+      }
+    }
+    return count;
+  }
+
+  private async aliasReferenceLabel(targetRemId: string, aliasId: string): Promise<string> {
+    const text = await this.plugin.richText.toString([
+      { i: 'q', _id: targetRemId, aliasId, pin: false },
+    ] as RichTextInterface);
+    return this.normalizeAliasText(text);
   }
 
   /**
@@ -3357,6 +3448,272 @@ export class RemAdapter {
         subtype: 'alias_ensure_unverified',
         message: 'Alias creation could not be verified; read the owning Rem before another write.',
         hint: 'Run rem alias list for the owning Rem ID before retrying.',
+      }
+    );
+  }
+
+  async createReference(params: CreateReferenceParams): Promise<CreateReferenceResult> {
+    this.assertWriteEnabled();
+    const remId = this.requireNonEmptyString(params.remId, 'remId');
+    const targetRemId = this.requireNonEmptyString(params.targetRemId, 'targetRemId');
+    const label = this.normalizeAliasText(this.requireNonEmptyString(params.label, 'label'));
+    if (!label) throw new CliFailure('usage', 'empty_label', 'Reference label must not be empty');
+    if (remId === targetRemId)
+      throw new CliFailure('conflict', 'self_reference', 'A Rem cannot reference itself');
+
+    const [rem, target] = await Promise.all([
+      this.plugin.rem.findOne(remId),
+      this.plugin.rem.findOne(targetRemId),
+    ]);
+    if (!rem) throw new CliFailure('not_found', 'rem_not_found', `Rem not found: ${remId}`);
+    if (!target)
+      throw new CliFailure('not_found', 'target_not_found', `Target Rem not found: ${targetRemId}`);
+
+    const [targetCards, targetAliases, beforeTextHash, parent, children, isCardItem, ownCards] =
+      await Promise.all([
+        target.getCards(),
+        this.getAliases(target),
+        contentHash(rem.text),
+        rem.getParentRem(),
+        rem.getChildrenRem(),
+        rem.isCardItem(),
+        rem.getCards(),
+      ]);
+    if (beforeTextHash !== params.expectedTextHash)
+      throw new CliFailure(
+        'conflict',
+        'text_hash_mismatch',
+        `Text changed for ${remId}; inspect before retrying`
+      );
+    if (targetCards.length === 0)
+      throw new CliFailure(
+        'conflict',
+        'target_not_card',
+        `Target Rem does not generate a review card: ${targetRemId}`
+      );
+    if (!this.normalizeAliasList(targetAliases).includes(label))
+      throw new CliFailure(
+        'not_found',
+        'alias_not_found',
+        `Target does not expose the exact alias "${label}": ${targetRemId}`
+      );
+
+    const parentRemId = parent?._id ?? null;
+    const childrenRemIds = children.map((child) => child._id);
+    const cardOwner = isCardItem && parent ? parent : rem;
+    const beforeCards = (cardOwner === rem ? ownCards : await cardOwner.getCards()).map((card) =>
+      snapshotCardIdentity(card, cardOwner._id)
+    );
+    const ownBeforeCards = ownCards.map((card) => snapshotCardIdentity(card, remId));
+
+    const containerAliasIds = this.aliasReferenceIds(rem.text, targetRemId);
+    let aliasId: string | undefined;
+    let aliasIdSource: CreateReferenceResult['aliasIdSource'] | undefined;
+
+    if (params.aliasId) {
+      aliasId = this.requireNonEmptyString(params.aliasId, 'aliasId');
+      const rendered = await this.aliasReferenceLabel(targetRemId, aliasId);
+      if (rendered !== label)
+        throw new CliFailure(
+          'conflict',
+          'alias_reference_unverified',
+          `Alias ID ${aliasId} renders "${rendered}", not "${label}"`
+        );
+      aliasIdSource = 'provided';
+    } else {
+      for (const candidate of containerAliasIds) {
+        if ((await this.aliasReferenceLabel(targetRemId, candidate)) === label) {
+          aliasId = candidate;
+          aliasIdSource = 'container_reference';
+          break;
+        }
+      }
+
+      if (!aliasId) {
+        if (!('remsReferencingThis' in target) || typeof target.remsReferencingThis !== 'function')
+          throw new CliFailure(
+            'unsupported',
+            'alias_reference_lookup_unavailable',
+            'The SDK cannot enumerate Rems that reference this target'
+          );
+        const references = await target.remsReferencingThis();
+        const candidateIds = new Set<string>();
+        for (const referencingRem of references.slice(0, MAX_ALIAS_REFERENCE_SCAN)) {
+          for (const candidate of this.aliasReferenceIds(referencingRem.text, targetRemId))
+            candidateIds.add(candidate);
+          for (const candidate of this.aliasReferenceIds(referencingRem.backText, targetRemId))
+            candidateIds.add(candidate);
+        }
+        for (const candidate of candidateIds) {
+          if ((await this.aliasReferenceLabel(targetRemId, candidate)) === label) {
+            aliasId = candidate;
+            aliasIdSource = 'knowledge_base_reference';
+            break;
+          }
+        }
+        if (!aliasId && references.length > MAX_ALIAS_REFERENCE_SCAN)
+          throw new CliFailure(
+            'unsupported',
+            'alias_reference_search_truncated',
+            `No matching alias reference was found in the first ${MAX_ALIAS_REFERENCE_SCAN} references`,
+            { hint: 'Retry with --alias-id from an exact native alias reference.' }
+          );
+      }
+    }
+
+    if (!aliasId || !aliasIdSource)
+      throw new CliFailure(
+        'unsupported',
+        'alias_reference_id_unavailable',
+        `No native alias reference exposes the alias ID for "${label}"`,
+        {
+          hint: 'Create one native alias reference in RemNote once, or retry with the exact --alias-id.',
+        }
+      );
+
+    const referenceElement: AliasReferenceElement = {
+      i: 'q',
+      _id: targetRemId,
+      aliasId,
+      pin: false,
+    };
+    const existingAliasReference = containerAliasIds.includes(aliasId);
+    const occurrenceCount = this.countTextOccurrences(rem.text, label);
+    if (occurrenceCount === 0 && existingAliasReference) {
+      return {
+        status: 'verified',
+        changed: false,
+        remId,
+        targetRemId,
+        label,
+        aliasId,
+        aliasIdSource,
+        beforeTextHash,
+        textHash: beforeTextHash,
+        parentRemId,
+        childrenRemIds,
+        isCardItem,
+        cardIds: beforeCards.map((card) => card.id),
+        rawCards: beforeCards,
+        verification: {
+          text: true,
+          aliasReference: true,
+          targetCard: true,
+          parent: true,
+          children: true,
+          cardItem: true,
+          cardIdentity: true,
+          scheduling: true,
+          availableHistory: true,
+        },
+      };
+    }
+    if (occurrenceCount === 0)
+      throw new CliFailure(
+        'not_found',
+        'label_not_found',
+        `The containing Rem has no literal text "${label}" to replace`
+      );
+    if (occurrenceCount !== 1)
+      throw new CliFailure(
+        'conflict',
+        'label_not_unique',
+        `Expected one literal "${label}" in ${remId}, found ${occurrenceCount}`
+      );
+
+    const desired = await this.plugin.richText.replaceAllRichText(
+      rem.text ?? [],
+      [label],
+      [referenceElement as unknown as RichTextInterface[number]]
+    );
+    const desiredHash = await contentHash(desired);
+
+    return await this.runJournaledWrite(
+      'additive',
+      'create_reference',
+      params,
+      async (remember) => {
+        await remember([remId]);
+        this.assertWriteEnabled();
+        try {
+          await rem.setText(desired);
+          const after = await this.plugin.rem.findOne(remId);
+          if (!after) throw new Error('Containing Rem disappeared after write');
+          const [textHash, afterParent, afterChildren, afterCardItem, afterOwnCards] =
+            await Promise.all([
+              contentHash(after.text),
+              after.getParentRem(),
+              after.getChildrenRem(),
+              after.isCardItem(),
+              after.getCards(),
+            ]);
+          const afterOwner =
+            cardOwner === rem ? after : await this.plugin.rem.findOne(cardOwner._id);
+          if (!afterOwner) throw new Error('Card owner disappeared after write');
+          const rawCards = (cardOwner === rem ? afterOwnCards : await afterOwner.getCards()).map(
+            (card) => snapshotCardIdentity(card, afterOwner._id)
+          );
+          const aliasIds = this.aliasReferenceIds(after.text, targetRemId);
+          if (
+            textHash !== desiredHash ||
+            !aliasIds.includes(aliasId!) ||
+            (afterParent?._id ?? null) !== parentRemId ||
+            (await contentHash(afterChildren.map((child) => child._id))) !==
+              (await contentHash(childrenRemIds)) ||
+            afterCardItem !== isCardItem ||
+            (await contentHash(rawCards)) !== (await contentHash(beforeCards)) ||
+            (await contentHash(afterOwnCards.map((card) => snapshotCardIdentity(card, remId)))) !==
+              (await contentHash(ownBeforeCards))
+          )
+            throw new Error(
+              'Text, alias reference, parent, children, card identity or scheduling changed'
+            );
+          return {
+            status: 'verified' as const,
+            changed: true,
+            remId,
+            targetRemId,
+            label,
+            aliasId: aliasId!,
+            aliasIdSource: aliasIdSource!,
+            beforeTextHash,
+            textHash,
+            parentRemId,
+            childrenRemIds,
+            isCardItem,
+            cardIds: rawCards.map((card) => card.id),
+            rawCards,
+            verification: {
+              text: true as const,
+              aliasReference: true as const,
+              targetCard: true as const,
+              parent: true as const,
+              children: true as const,
+              cardItem: true as const,
+              cardIdentity: true as const,
+              scheduling: true as const,
+              availableHistory: true as const,
+            },
+          };
+        } catch (cause) {
+          throw new CliFailure(
+            'unknown_outcome',
+            'reference_create_unverified',
+            `Reference write attempted for ${remId}; readback did not verify`,
+            {
+              retryable: false,
+              details: {
+                remId,
+                targetRemId,
+                label,
+                aliasId,
+                beforeTextHash,
+                expectedTextHash: desiredHash,
+              },
+              cause,
+            }
+          );
+        }
       }
     );
   }

@@ -83,6 +83,7 @@ remnote-cli tag query --tag-id TAG_ID --result-mode tagged
 remnote-cli tag query --rem-id REM_ID
 remnote-cli tag create "Node.js CLI" --parent-id HOME_ID
 remnote-cli rem alias list REM_ID
+remnote-cli ref create NOTE_ID --target-id CARD_REM_ID --label TERM --expected-text-hash SHA256
 remnote-cli rem read REM_ID --content-mode structured --depth 1 --child-limit 100
 remnote-cli rem read REM_ID OTHER_ID --content-mode none
 remnote-cli rem children list ROOT_ID
@@ -147,13 +148,11 @@ and known IDs on failure. They are not atomic and must not be replayed blindly.
 preserves identity and children. `rem tags update` journals direct tags and
 requires the exact expected final set. A failed write or readback is unknown.
 
-`rem alias ensure` idempotently reuses or creates a short native alias on one
-exact Rem and verifies alias-text readback. Alias text has no synthetic Rem ID.
-After ensuring an alias, reference it from `rem update` or `card update` content
-as `[[Alias]]`. RemNote previews the alias text rather than the target card
-title; when the specific card content must remain visible, use exact
-`[[id:<remId>]]` through the update commands instead. If the question is long,
-target its concise answer or definition Rem rather than the question root.
+`rem alias ensure` creates the alias text. `ref create` turns one literal label
+into the native card reference that shows the short alias while resolving to the
+full card. It recovers the alias ID from an existing native alias reference; SDK
+0.0.46 does not expose the ID for a never-referenced alias, so pass an exact
+`--alias-id` in that one case. Never synthesize an ID from the label.
 
 Read `schema PATH` for conditional groups, enum choices, and destructive
 authorization. Exact-target deletion has no --allow-destructive option.
@@ -173,6 +172,7 @@ remnote-cli tag delete
 remnote-cli rem tags update
 remnote-cli rem alias ensure
 remnote-cli rem alias list
+remnote-cli ref create
 remnote-cli rem document status
 remnote-cli rem move
 remnote-cli rem outline collapse

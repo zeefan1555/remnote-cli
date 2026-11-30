@@ -17,7 +17,7 @@ knowledge base. See [configuration](configuration.md) for permissions and state 
 
 SDK 0.0.46 cannot safely abort a native transaction. Native TODO status changes
 use their single SDK setter and exact readback, without an outer transaction.
-`rem update --content` and `card update` also use one text setter and exact
+`rem update --content`, `card update` and `ref create` also use one text setter and exact
 readback without an outer transaction. These content updates are not atomic.
 `rem create`, `journal append` and `rem children insert` perform sequential additive writes with
 private recovery journals, not atomic transactions. A failure can leave partial
@@ -205,22 +205,29 @@ returned with `changed:false`; a missing alias is created and verified through a
 fresh alias readback with `changed:true`. The command journals the owning Rem ID
 and never replaces the Rem or its children.
 
-After an alias exists, use it as a short native reference in ordinary text:
+## ref create
+
+Replace one literal label in a Rem with a native alias reference to a card.
 
 ```bash
-remnote-cli rem alias ensure TARGET_REM_ID Delta
-remnote-cli card update CARD_REM_ID \
-  --answer-rem-id ANSWER_REM_ID \
-  --answer '参见 [[Delta]]。' \
-  --expected-text-hash CURRENT_ANSWER_TEXT_HASH
+remnote-cli ref create <containing-rem-id> \
+  --target-id <target-card-rem-id> \
+  --label <label> \
+  --expected-text-hash <sha256> \
+  [--alias-id <native-alias-id>]
 ```
 
-Exact-ID references continue to use `[[id:<remId>]]`. Use `rem update` for a
-normal Rem or `card update` for a card question or existing answer. Use the
-exact-ID form whenever the reference must show a specific card or Rem's content;
-an alias preview shows the alias text rather than the target card title. When a
-question's title is too long, reference its exact concise answer or definition
-Rem instead of the question root.
+The target must expose the exact alias and generate at least one card. The
+containing Rem must contain the literal label exactly once. The command replaces
+that occurrence with `{ i: "q", _id: target, aliasId, pin: false }`, so the
+editor displays the short label and the reference resolves to the complete card.
+
+By default, `aliasId` is recovered from an existing native alias reference to
+the target. This works around SDK 0.0.46, which omits `aliasId` from
+`getAliases` and `getOrCreateAliasWithText`. If the alias has never appeared in a
+native reference, supply the exact `--alias-id`; do not invent an ID from the
+label. The command writes once and verifies the alias reference plus surrounding
+text, card identity, scheduling and available history.
 
 ## tag create
 

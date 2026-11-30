@@ -59,6 +59,7 @@ export class MockRem {
   private _todoStatus: 'Finished' | 'Unfinished' | undefined;
   private _collapsedByPortal = new Map<string, boolean>();
   private _referencedRems: MockRem[] = [];
+  private _referencingRems: MockRem[] = [];
   private _isCardItem = false;
   private taskLookup?: (id: string) => MockRem | undefined;
   private taskAll?: () => MockRem[];
@@ -362,6 +363,10 @@ export class MockRem {
     this._referencedRems = rems;
   }
 
+  setReferencingRemsMock(rems: MockRem[]): void {
+    this._referencingRems = rems;
+  }
+
   async remsBeingReferenced(): Promise<MockRem[]> {
     if (!this.taskLookup) return this._referencedRems;
     const ids = new Set<string>();
@@ -381,6 +386,21 @@ export class MockRem {
       const rem = this.taskLookup!(id);
       return rem ? [rem] : [];
     });
+  }
+
+  async remsReferencingThis(): Promise<MockRem[]> {
+    if (!this.taskAll) return this._referencingRems;
+    const targetId = this._id;
+    const containsTarget = (value: unknown): boolean => {
+      if (Array.isArray(value)) return value.some(containsTarget);
+      if (!value || typeof value !== 'object') return false;
+      const record = value as Record<string, unknown>;
+      if (record.i === 'q' && record._id === targetId) return true;
+      return Object.values(record).some(containsTarget);
+    };
+    return this.taskAll().filter(
+      (rem) => rem._id !== targetId && (containsTarget(rem.text) || containsTarget(rem.backText))
+    );
   }
 
   async remove(): Promise<void> {
