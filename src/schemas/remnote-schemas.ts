@@ -113,6 +113,11 @@ const AliasTextSchema = z
   })
   .describe('Exact native alias text');
 
+const Sha256Schema = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/, 'Must be a lowercase SHA-256 hex string')
+  .describe('Current raw-text SHA-256 for the containing Rem');
+
 export const ListAliasesSchema = z
   .object({
     remId: z.string().trim().min(1).describe('Exact Rem ID whose native aliases should be read'),
@@ -123,6 +128,21 @@ export const EnsureAliasSchema = z
   .object({
     remId: z.string().trim().min(1).describe('Exact Rem ID that owns the native alias'),
     text: AliasTextSchema,
+  })
+  .strict();
+
+export const CreateReferenceSchema = z
+  .object({
+    remId: z.string().trim().min(1).describe('Exact Rem whose own text contains the label'),
+    targetRemId: z.string().trim().min(1).describe('Exact card-generating Rem to reference'),
+    label: AliasTextSchema,
+    aliasId: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe('Optional exact native alias ID; otherwise reuse an existing alias reference'),
+    expectedTextHash: Sha256Schema,
   })
   .strict();
 

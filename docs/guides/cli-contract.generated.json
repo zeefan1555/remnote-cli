@@ -135,6 +135,19 @@
       "dynamic": false
     },
     {
+      "path": "ref",
+      "kind": "group",
+      "helpSection": "knowledge"
+    },
+    {
+      "path": "ref create",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
       "path": "rem",
       "kind": "group",
       "helpSection": "knowledge"

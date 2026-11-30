@@ -27,6 +27,7 @@ const operations = {
   create_tag: ['createTag', schemas.CreateTagSchema],
   list_aliases: ['listAliases', schemas.ListAliasesSchema],
   ensure_alias: ['ensureAlias', schemas.EnsureAliasSchema],
+  create_reference: ['createReference', schemas.CreateReferenceSchema],
   update_tag: ['updateTag', schemas.UpdateTagSchema],
   delete_tag: ['deleteTag', schemas.DeleteTagSchema],
   append_journal: ['appendJournal', schemas.AppendJournalSchema],

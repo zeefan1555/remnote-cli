@@ -8,6 +8,7 @@ import {
   CreateNoteSchema,
   ListAliasesSchema,
   EnsureAliasSchema,
+  CreateReferenceSchema,
   CreateTagSchema,
   UpdateTagSchema,
   DeleteTagSchema,
@@ -197,6 +198,47 @@ describe('alias schemas', () => {
     expect(() => EnsureAliasSchema.parse({ remId: 'rem-1', text: '   ' })).toThrow(
       'Alias text must not be empty after whitespace normalization'
     );
+  });
+});
+
+describe('CreateReferenceSchema', () => {
+  const hash = 'a'.repeat(64);
+
+  it('accepts exact target, label, text hash, and optional alias ID', () => {
+    expect(
+      CreateReferenceSchema.parse({
+        remId: 'container',
+        targetRemId: 'target',
+        label: ' Vega ',
+        aliasId: 'alias-vega',
+        expectedTextHash: hash,
+      })
+    ).toEqual({
+      remId: 'container',
+      targetRemId: 'target',
+      label: ' Vega ',
+      aliasId: 'alias-vega',
+      expectedTextHash: hash,
+    });
+  });
+
+  it('rejects empty labels and malformed hashes', () => {
+    expect(() =>
+      CreateReferenceSchema.parse({
+        remId: 'container',
+        targetRemId: 'target',
+        label: '   ',
+        expectedTextHash: hash,
+      })
+    ).toThrow('Alias text must not be empty after whitespace normalization');
+    expect(() =>
+      CreateReferenceSchema.parse({
+        remId: 'container',
+        targetRemId: 'target',
+        label: 'Vega',
+        expectedTextHash: 'ABC',
+      })
+    ).toThrow('Must be a lowercase SHA-256 hex string');
   });
 });
 

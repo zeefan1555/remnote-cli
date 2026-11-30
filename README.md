@@ -42,7 +42,7 @@ characters. See [Output and errors](docs/guides/output-and-errors.md).
 The root commands group stable product domains:
 
 ```text
-Knowledge: rem, card, table, todo, media, journal
+Knowledge: rem, card, ref, table, todo, media, journal
 Diagnostics: batch, status, doctor, schema, contract
 Raw SDK: sdk
 ```
@@ -190,25 +190,30 @@ remnote-cli rem tags update REM_ID --add-tag-ids TAG_ID
 `rem tags update`. All IDs are exact; `tag create` defaults to a Concept and
 supports `--kind folder` for taxonomy roots.
 
-## Create short native references
+## Create native card references
 
-Aliases let a Rem be referenced by a short, stable term such as `Delta` while
-keeping the full native target. Alias text is a value and does not have a
-synthetic Rem ID.
+`ref create` turns one existing short label into RemNote's native alias
+reference: the editor shows the label, while the hover preview and link belong
+to the full card.
 
 ```bash
-remnote-cli rem alias ensure TARGET_REM_ID Delta
-remnote-cli rem alias list TARGET_REM_ID
+remnote-cli rem alias ensure TARGET_CARD_REM_ID Delta
+remnote-cli ref create CONTAINING_REM_ID \
+  --target-id TARGET_CARD_REM_ID \
+  --label Delta \
+  --expected-text-hash CURRENT_TEXT_HASH
 ```
 
-`rem alias ensure` is idempotent: it reuses an existing normalized alias or
-creates and verifies a missing one without replacing the target. After the alias
-exists, write it in ordinary content with `[[Delta]]` through `rem update` or
-`card update`. RemNote previews an alias as the alias text, not as the target
-card title. When the reference must expose a specific card's content, use the
-exact form `[[id:<remId>]]` through the same update commands. If the question
-title is too long, reference its exact concise answer or definition Rem instead
-of the question root.
+The containing Rem must already contain the literal label exactly once. The
+target must expose the alias and generate at least one card. The command reads
+the native alias ID from an existing alias reference to that target, then writes
+one RichText reference and verifies text, target identity, parent, children,
+card identity, scheduling and available history.
+
+RemNote SDK 0.0.46 drops the alias ID from `getAliases`, so an alias that has
+never been used in a native reference cannot reveal its ID through the public
+SDK result. For that first reference, pass the exact native ID with
+`--alias-id`; do not synthesize one from the label.
 
 ## Gather bounded context
 

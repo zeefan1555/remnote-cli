@@ -7,6 +7,7 @@ import { registerCardCommands } from './commands/card.js';
 import { registerListChildrenCommand, registerSearchCommand } from './commands/search.js';
 import { registerTagCommands } from './commands/tag.js';
 import { registerAliasCommands } from './commands/alias.js';
+import { registerReferenceCommands } from './commands/reference.js';
 import { registerReadCommand } from './commands/read.js';
 import { registerInspectCommand } from './commands/state.js';
 import { registerPowerupCommand } from './commands/powerup.js';
@@ -91,6 +92,7 @@ export function createProgram(
   registerCardCommands(program, catalog, card);
   registerTagCommands(program, catalog, tag);
   registerAliasCommands(program, catalog, rem);
+  registerReferenceCommands(program, catalog);
   registerSearchCommand(program, catalog, rem);
   registerListChildrenCommand(program, catalog, children);
   registerReadCommand(program, catalog, rem);
