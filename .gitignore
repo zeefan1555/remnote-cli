@@ -5,7 +5,8 @@ coverage/
 *.mcpb
 .DS_Store
 *.local.md
-.agents
+.agents/*
+!.agents/skills/
 .clawpatch
 __pycache__/
 *.py[cod]

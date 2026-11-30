@@ -6,6 +6,18 @@
 SDK catalog/constants, lint, formatting, regression tests and coverage without live
 RemNote. Build both repositories after cross-boundary changes.
 
+Before a CLI delivery, run the complete project-local command-surface check:
+
+```bash
+node .agents/skills/verify-remnote-cli/scripts/verify-command-groups.mjs --all
+```
+
+It rebuilds the current checkout and exhaustively compares every advertised action
+across root help, `contract`, schema summaries, single-command schemas, schema
+trees, help and completion. It also checks risk, Bridge and destructive authorization
+metadata plus all 286 offline SDK navigation commands against an independent oracle.
+Use `.agents/skills/verify-<command>/SKILL.md` for the narrower command-family check.
+
 Tests cover live KB binding, Origin checks, official SDK scopes, bounded JSON,
 timeouts, disconnects, transaction acknowledgement, metadata recovery and CLI
 business behavior. Mocks do not prove native RemNote persistence or rollback.

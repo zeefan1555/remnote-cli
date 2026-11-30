@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 1,
+  "syncCommit": "1601505fe66375d9cc0d1bc14239e9b8d0d6214f",
+  "groups": [
+    "batch",
+    "card",
+    "completion",
+    "contract",
+    "doctor",
+    "journal",
+    "media",
+    "ref",
+    "rem",
+    "schema",
+    "sdk",
+    "status",
+    "table",
+    "tag",
+    "todo"
+  ],
+  "commands": [
+    {
+      "path": "batch",
+      "kind": "action",
+      "helpSection": "diagnostics",
+      "hidden": false,
+      "risk": "destructive",
+      "destructiveAuthorization": "flag",
+      "bridge": "conditional",
+      "dynamic": false
+    },
+    {
+      "path": "card",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "card create",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "card delete",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "destructive",
+      "destructiveAuthorization": "exact-target",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "card query",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "card update",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "completion",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": true,
+      "risk": "read",
+      "bridge": "none",
+      "dynamic": false
+    },
+    {
+      "path": "contract",
+      "kind": "action",
+      "helpSection": "diagnostics",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "none",
+      "dynamic": false
+    },
+    {
+      "path": "doctor",
+      "kind": "action",
+      "helpSection": "diagnostics",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "optional",
+      "dynamic": false
+    },
+    {
+      "path": "journal",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "journal append",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "media",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "media get",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "ref",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "ref create",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem alias",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem alias ensure",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem alias list",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem children",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem children insert",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem children list",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem context",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem create",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem delete",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "destructive",
+      "destructiveAuthorization": "exact-target",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem document",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem document status",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem inspect",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem move",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "destructive",
+      "destructiveAuthorization": "flag",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem outline",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem outline collapse",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem outline expand",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem powerup",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem powerup get",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem read",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem search",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem tags",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem tags update",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "destructive",
+      "destructiveAuthorization": "flag",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem update",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "rem verify",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "rem verify scope",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "schema",
+      "kind": "action",
+      "helpSection": "diagnostics",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "none",
+      "dynamic": false
+    },
+    {
+      "path": "status",
+      "kind": "action",
+      "helpSection": "diagnostics",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "table",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "table read",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "tag",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "tag create",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "tag delete",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "destructive",
+      "destructiveAuthorization": "exact-target",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "tag query",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "tag update",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "todo",
+      "kind": "group",
+      "helpSection": "knowledge",
+      "hidden": false
+    },
+    {
+      "path": "todo complete",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "todo list",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "read",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
+      "path": "todo reopen",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "hidden": false,
+      "risk": "write",
+      "bridge": "required",
+      "dynamic": false
+    }
+  ],
+  "sdk": {
+    "factsPath": "src/remnote-cli/spec/sdk-facts.generated.json",
+    "generatedContractPath": "docs/guides/cli-contract.generated.json"
+  }
+}

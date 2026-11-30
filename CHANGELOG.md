@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.43] - 2026-11-30
+
+### Added
+
+- Add project-local `.agents/skills/verify-*` Skills for every top-level
+  command family and a router that maps changes to the narrowest formal
+  verification.
+- Add an executable command-surface oracle that builds the real CLI and
+  compares root help, contract, schema, help, completion, risk, Bridge and
+  destructive authorization metadata across the complete command tree.
+- Verify all offline SDK facts and navigation commands independently, including
+  the catalog hash and all 286 capability routes.
+
+### Changed
+
+- Move the existing `verify-remnote-cli` driver from `.cursor/skills/` to the
+  tracked `.agents/skills/` project location.
+
+### Tests
+
+- Cover a coherent command family plus missing-action, help/schema mismatch and
+  risk/Bridge metadata drift with deterministic fixtures.
+
 ## [0.1.42] - 2026-11-30
 
 ### Added
