@@ -195,6 +195,11 @@ between-card blank lines are removed. The command verifies separator text,
 card-item status, parent, and native card identity before returning success. A
 failed verification is an unknown outcome; use the reported IDs to read back,
 not to replay the write. One invocation uses one parent and tag set.
+Literal `->` and `→` text inside multiline-card answers is protected during
+creation and restored in the same answer Rem; single-line `Question -> Answer`
+syntax remains available to RemNote. JSON success data includes `cards[]` with
+ordered answer IDs and structural facts. Use those exact IDs for post-create
+formatting and verification instead of matching `titles`.
 RemNote determines the technical card type from the text; the CLI has no
 `--card-type` option and no card plan or content-file mode. Ordinary `rem create`
 keeps its existing content handling.

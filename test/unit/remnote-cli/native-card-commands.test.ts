@@ -67,6 +67,9 @@ describe('native Rem card commands', () => {
       'Use one empty answer bullet (two spaces followed by a hyphen)'
     );
     expect(result.stdout).toContain('becomes an empty native answer item');
+    expect(result.stdout).toContain('Literal -> and → text inside multiline-card answers');
+    expect(result.stdout).toContain('JSON success data includes cards[]');
+    expect(result.stdout).toContain('instead of matching returned titles');
     expect(result.stdout).toContain("RemNote's native parser determines");
     expect(result.stdout).toContain('https://help.remnote.com/en/articles/9252072');
     expect(result.stdout).not.toContain("$'");
