@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.42] - 2026-11-30
+
+### Added
+
+- Return structured `cards[]` creation receipts with root, ordered answer, child
+  and Card IDs so callers can apply formatting and verify structure without
+  matching display titles.
+
+### Fixed
+
+- Protect literal `->` and `→` text inside multiline-card answers during native
+  parsing, then restore the exact characters and verify their removal tokens.
+
 ## [0.1.41] - 2026-11-30
 
 ### Added

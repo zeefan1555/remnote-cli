@@ -35,6 +35,14 @@ One --content value may contain multiple cards. RemNote's native parser determin
 the card direction and type; do not pass a separate card-type option. Use
 [[id:<remId>]] for exact native references.
 
+Literal -> and → text inside multiline-card answers is protected from the card
+parser and restored in the same answer Rem. Single-line question -> answer card
+syntax is left to RemNote unchanged.
+
+JSON success data includes cards[] with each card root/question, ordered answer
+IDs, answer text hashes, child and Card IDs, and non-card child IDs. Apply answer
+styling or verification by these exact IDs instead of matching returned titles.
+
 For WWH concept cards or GRAI retrospective cards, follow the installed RemNote
 card-format Skill and lint the reviewed text before calling this command.
 

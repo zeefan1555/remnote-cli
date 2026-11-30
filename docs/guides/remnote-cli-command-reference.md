@@ -315,11 +315,17 @@ Behavior rules:
   recovery key; read back before attempting another write.
 - Leading, trailing and between-card blank lines are removed.
 - One `--content` value may contain multiple cards.
+- Literal `->` and `→` text inside multiline-card answers is protected from the
+  native card parser and restored in the same answer Rem. Single-line
+  `Question -> Answer` syntax is not rewritten.
 - RemNote determines the technical card type and direction from the official syntax. There is no card-type option.
 - `title` can create or name a parent structure; it is not part of the review question.
 - Native references use `[[id:<remId>]]`.
 - The command does not accept a content file, JSON plan, idempotency key or apply flag.
 - WWH and GRAI are Agent-level content formats. The CLI only owns native RemNote text parsing.
+- JSON success data includes `cards[]` with each card root/question, ordered answer
+  IDs, answer text hashes, answer child/Card IDs and non-card child IDs. Use these
+  IDs for post-create formatting and verification instead of matching `titles`.
 
 Examples:
 

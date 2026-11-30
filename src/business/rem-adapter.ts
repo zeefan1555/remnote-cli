@@ -49,6 +49,32 @@ export interface CreateNoteParams {
   aliases?: string[];
 }
 
+export interface CreateNoteResult {
+  remIds: string[];
+  titles: string[];
+}
+
+export interface CreatedCardAnswer {
+  remId: string;
+  text: string;
+  textHash: string;
+  childrenRemIds: string[];
+  cardIds: string[];
+}
+
+export interface CreatedCardReceipt {
+  remId: string;
+  question: string;
+  cardIds: string[];
+  answerRemIds: string[];
+  answers: CreatedCardAnswer[];
+  nonCardChildrenRemIds: string[];
+}
+
+export interface CreateCardResult extends CreateNoteResult {
+  cards: CreatedCardReceipt[];
+}
+
 export interface ListAliasesParams {
   remId: string;
 }
@@ -694,6 +720,17 @@ interface IdReferenceToken {
 interface PreparedMarkdown {
   markdown: string;
   idReferenceTokens: IdReferenceToken[];
+}
+
+interface CardLiteralToken {
+  token: string;
+  text: string;
+}
+
+interface PreparedCardContent {
+  content: string;
+  separatorTokens: string[];
+  literalTokens: CardLiteralToken[];
 }
 
 interface DiagnosticTrace {
@@ -3048,30 +3085,76 @@ export class RemAdapter {
       .join('\n');
   }
 
-  private prepareCardSeparators(content: string): { content: string; tokens: string[] } {
+  private prepareCardContent(content: string): PreparedCardContent {
     let prefix: string;
     do {
       prefix = 'REMNOTECARDSEPARATOR' + randomUUID().replaceAll('-', '');
     } while (content.includes(prefix));
     const lines = content.split('\n');
-    const tokens: string[] = [];
+    const separatorTokens: string[] = [];
+    const literalTokens: CardLiteralToken[] = [];
     let inMultilineCard = false;
     const nonemptyAnswer = (line: string | undefined): boolean =>
       line !== undefined && /^ {2}-[ \t]+\S/.test(line);
     for (const [index, line] of lines.entries()) {
       if (/^\S/.test(line)) inMultilineCard = />>>\s*$/.test(line);
+      if (inMultilineCard && /^ {2}-[ \t]/.test(line)) {
+        lines[index] = line.replace(/->|→/g, (text) => {
+          const token = `${prefix}LITERAL${literalTokens.length}X`;
+          literalTokens.push({ token, text });
+          return token;
+        });
+      }
       if (
         inMultilineCard &&
-        /^ {2}-[ \t]*$/.test(line) &&
+        /^ {2}-[ \t]*$/.test(lines[index]) &&
         nonemptyAnswer(lines[index - 1]) &&
         nonemptyAnswer(lines[index + 1])
       ) {
-        const token = prefix + tokens.length + 'X';
-        tokens.push(token);
+        const token = prefix + separatorTokens.length + 'X';
+        separatorTokens.push(token);
         lines[index] = '  - ' + token;
       }
     }
-    return { content: lines.join('\n'), tokens };
+    return { content: lines.join('\n'), separatorTokens, literalTokens };
+  }
+
+  private async restoreCardLiteralTokens(
+    createdRems: PluginRem[],
+    tokens: CardLiteralToken[],
+    beforeMutation?: () => void
+  ): Promise<void> {
+    if (tokens.length === 0) return;
+    const texts = await Promise.all(createdRems.map((rem) => this.extractText(rem.text)));
+    const tokensByIndex = new Map<number, CardLiteralToken[]>();
+
+    for (const token of tokens) {
+      const matching = texts.flatMap((text, index) => (text.includes(token.token) ? [index] : []));
+      if (matching.length !== 1) {
+        throw new Error('Could not uniquely identify a created literal card token');
+      }
+      const current = tokensByIndex.get(matching[0]) ?? [];
+      current.push(token);
+      tokensByIndex.set(matching[0], current);
+    }
+
+    for (const [index, remTokens] of tokensByIndex) {
+      const original = createdRems[index];
+      if (!original) throw new Error('Created literal card token owner is missing');
+      let text = original.text ?? [];
+      for (const token of remTokens) {
+        text = await this.plugin.richText.replaceAllRichText(text, [token.token], [token.text]);
+      }
+      this.assertWriteEnabled(beforeMutation);
+      await original.setText(text);
+      const updated = await this.plugin.rem.findOne(original._id);
+      if (!updated) throw new Error('Created literal card token owner disappeared');
+      const visible = await this.extractText(updated.text);
+      if (remTokens.some((token) => visible.includes(token.token))) {
+        throw new Error('Created literal card token could not be restored');
+      }
+      createdRems[index] = updated;
+    }
   }
 
   private async restoreCardSeparators(
@@ -3343,8 +3426,61 @@ export class RemAdapter {
    * Supports both simple note creation and hierarchical markdown import
    * Supports flashcards create through RemNote markdown syntax.
    */
-  async createCard(params: CreateNoteParams): Promise<{ remIds: string[]; titles: string[] }> {
-    return await this.createNote(params, undefined, true);
+  async createCard(params: CreateNoteParams): Promise<CreateCardResult> {
+    const created = await this.createNote(params, undefined, true);
+    const cards = await this.buildCreatedCardReceipt(created.remIds);
+    if (cards.length === 0) {
+      throw new CliFailure(
+        'conflict',
+        'card_not_created',
+        'Created Rems do not contain a native card.',
+        { retryable: false, details: { knownRemIds: created.remIds } }
+      );
+    }
+    return { ...created, cards };
+  }
+
+  private async buildCreatedCardReceipt(remIds: string[]): Promise<CreatedCardReceipt[]> {
+    const rems = await this.plugin.rem.findMany(remIds);
+    if (!rems || rems.length !== remIds.length) {
+      throw new CliFailure(
+        'conflict',
+        'card_receipt_incomplete',
+        'Could not read every created Rem for the card receipt.',
+        { retryable: false, details: { expectedRemIds: remIds } }
+      );
+    }
+
+    const cards: CreatedCardReceipt[] = [];
+    for (const rem of rems) {
+      const ownCards = await rem.getCards();
+      if (ownCards.length === 0) continue;
+      const children = await rem.getChildrenRem();
+      const answers: CreatedCardAnswer[] = [];
+      const nonCardChildrenRemIds: string[] = [];
+      for (const child of children) {
+        if (!(await child.isCardItem())) {
+          nonCardChildrenRemIds.push(child._id);
+          continue;
+        }
+        answers.push({
+          remId: child._id,
+          text: await this.extractText(child.text),
+          textHash: await contentHash(child.text),
+          childrenRemIds: (await child.getChildrenRem()).map((descendant) => descendant._id),
+          cardIds: (await child.getCards()).map((card) => card._id).sort(),
+        });
+      }
+      cards.push({
+        remId: rem._id,
+        question: await this.extractText(rem.text),
+        cardIds: ownCards.map((card) => card._id).sort(),
+        answerRemIds: answers.map((answer) => answer.remId),
+        answers,
+        nonCardChildrenRemIds,
+      });
+    }
+    return cards;
   }
 
   async createTag(params: CreateTagParams): Promise<CreateTagResult> {
@@ -3831,8 +3967,8 @@ export class RemAdapter {
   async createNote(
     params: CreateNoteParams,
     beforeMutation?: () => void,
-    preserveCardSeparators = false
-  ): Promise<{ remIds: string[]; titles: string[] }> {
+    preserveCardContent = false
+  ): Promise<CreateNoteResult> {
     this.assertWriteEnabled(beforeMutation);
 
     const title =
@@ -3877,13 +4013,15 @@ export class RemAdapter {
     if (title) {
       let preparedContent: PreparedMarkdown | undefined;
       let separatorTokens: string[] = [];
+      let literalTokens: CardLiteralToken[] = [];
       if (hasContent) {
         const normalizedContent = this.normalizeContent(content);
         if (normalizedContent) {
-          const prepared = preserveCardSeparators
-            ? this.prepareCardSeparators(normalizedContent)
-            : { content: normalizedContent, tokens: [] };
-          separatorTokens = prepared.tokens;
+          const prepared = preserveCardContent
+            ? this.prepareCardContent(normalizedContent)
+            : { content: normalizedContent, separatorTokens: [], literalTokens: [] };
+          separatorTokens = prepared.separatorTokens;
+          literalTokens = prepared.literalTokens;
           preparedContent = await this.prepareMarkdownIdReferenceTokens(prepared.content);
         }
       }
@@ -3926,6 +4064,7 @@ export class RemAdapter {
                 throw new Error('No Rems created for card separators');
               if (createdRems.length > 0) {
                 await this.restoreCardSeparators(createdRems, separatorTokens, beforeMutation);
+                await this.restoreCardLiteralTokens(createdRems, literalTokens, beforeMutation);
                 const results = await this.extractRemResults(createdRems);
                 remIds.push(...results.remIds);
                 titles.push(...results.titles);
@@ -3938,7 +4077,7 @@ export class RemAdapter {
           return { remIds, titles };
         },
         beforeMutation,
-        preserveCardSeparators
+        preserveCardContent
       );
     } else if (hasContent) {
       // Scenario 2: content only
@@ -3948,9 +4087,9 @@ export class RemAdapter {
         throw new Error('Content is empty');
       }
 
-      const prepared = preserveCardSeparators
-        ? this.prepareCardSeparators(normalizedContent)
-        : { content: normalizedContent, tokens: [] };
+      const prepared = preserveCardContent
+        ? this.prepareCardContent(normalizedContent)
+        : { content: normalizedContent, separatorTokens: [], literalTokens: [] };
       const preparedContent = await this.prepareMarkdownIdReferenceTokens(prepared.content);
       return await this.runJournaledWrite(
         'additive',
@@ -3971,7 +4110,8 @@ export class RemAdapter {
             throw new Error('No Rems created from markdown content');
           }
 
-          await this.restoreCardSeparators(createdRems, prepared.tokens, beforeMutation);
+          await this.restoreCardSeparators(createdRems, prepared.separatorTokens, beforeMutation);
+          await this.restoreCardLiteralTokens(createdRems, prepared.literalTokens, beforeMutation);
           await this.addTagRemIdsToTopLevelRems(createdRems, parentId, tagRemIds, beforeMutation);
 
           const results = await this.extractRemResults(createdRems);
@@ -3981,7 +4121,7 @@ export class RemAdapter {
           return { remIds, titles };
         },
         beforeMutation,
-        preserveCardSeparators
+        preserveCardContent
       );
     } else {
       throw new Error('create_note requires either title or content');
