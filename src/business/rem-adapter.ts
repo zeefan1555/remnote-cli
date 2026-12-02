@@ -35,7 +35,7 @@ import { contentHash } from './content-hash.js';
 import { snapshotCardIdentity, type InspectedRawCard } from './card-identity.js';
 import { CliFailure } from '../remnote-cli/output/errors.js';
 import type { ReadSession } from '../remnote-cli/client/session.js';
-import { CardMarkdownError, normalizeMarkdownCardContent } from './card-markdown.js';
+import { CardInputError, prepareCardMarkdown } from './card-input.js';
 
 export type ContentMode = 'none' | 'markdown' | 'structured';
 export type SearchByTagResultMode = 'context' | 'tagged';
@@ -3526,28 +3526,16 @@ export class RemAdapter {
    * Supports flashcards create through RemNote markdown syntax.
    */
   async createCard(params: CreateNoteParams): Promise<CreateCardResult> {
-    let markdownTitle: string | undefined;
     let content = params.content;
-    let rawMarkdown = false;
     if (content !== undefined) {
       try {
-        const normalized = normalizeMarkdownCardContent(content);
-        rawMarkdown = normalized.rawMarkdown;
-        markdownTitle = normalized.title;
-        content = normalized.content;
+        content = prepareCardMarkdown(content);
       } catch (error) {
-        if (error instanceof CardMarkdownError) {
-          throw new CliFailure('usage', 'invalid_markdown_card', error.message);
+        if (error instanceof CardInputError) {
+          throw new CliFailure('usage', 'invalid_card_markdown', error.message);
         }
         throw error;
       }
-    }
-    if (rawMarkdown && !params.sourceUrl) {
-      throw new CliFailure(
-        'usage',
-        'source_url_required',
-        'sourceUrl is required when card create receives a standalone Markdown document'
-      );
     }
     const sourceUrl = params.sourceUrl ? this.requireHttpUrl(params.sourceUrl) : undefined;
     const created = await this.createNote({ ...params, content }, undefined, true);
@@ -3558,17 +3546,6 @@ export class RemAdapter {
         'card_not_created',
         'Created Rems do not contain a native card.',
         { retryable: false, details: { knownRemIds: created.remIds } }
-      );
-    }
-    if (rawMarkdown && cards.length !== 1) {
-      throw new CliFailure(
-        'conflict',
-        'markdown_card_count',
-        'A standalone Markdown document must create exactly one card',
-        {
-          retryable: false,
-          details: { title: markdownTitle, knownRemIds: created.remIds },
-        }
       );
     }
     if (sourceUrl) {

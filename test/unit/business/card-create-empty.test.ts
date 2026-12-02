@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RemAdapter } from '../../../src/business/rem-adapter.js';
-import { normalizeCardMarkdown } from '../../../src/remnote-cli/commands/card.js';
+import { normalizeCardMarkdown } from '../../../src/business/card-input.js';
 import { MockRem, MockRemNotePlugin } from '../../helpers/business-mocks.js';
 
 function fixture() {
@@ -13,19 +13,17 @@ function fixture() {
 
 const text = normalizeCardMarkdown(
   '- First >>>\n  - Why\n  - Reason\n\n  - How\n  - Action\n\n  - What\n  - Result\n\n  - Source\n  - Evidence\n\n' +
-    '- Ordinary\n  - A\n  -\n  - B\n\n' +
     '- Second >>>\n  - Why\n  - Another reason\n\n  - How\n  - Another action'
 );
 
 describe('card creation empty answer items', () => {
-  it('marks every separator on both cards but leaves an ordinary empty Rem alone', async () => {
+  it('marks every separator on both cards', async () => {
     const { plugin, parent, adapter } = fixture();
     const result = await adapter.createCard({ content: text, parentId: parent._id });
     const roots = await parent.getChildrenRem();
-    expect(roots.map((rem) => rem.text)).toEqual([['First'], ['Ordinary'], ['Second']]);
+    expect(roots.map((rem) => rem.text)).toEqual([['First'], ['Second']]);
     const first = await roots[0].getChildrenRem();
-    const ordinary = await roots[1].getChildrenRem();
-    const second = await roots[2].getChildrenRem();
+    const second = await roots[1].getChildrenRem();
     for (const children of [first, second]) {
       const empties = children.filter((rem) => rem.text.length === 0);
       expect(empties.length).toBe(children === first ? 3 : 1);
@@ -33,9 +31,7 @@ describe('card creation empty answer items', () => {
         Array(empties.length).fill(true)
       );
     }
-    expect(ordinary[1].text).toEqual(['']);
-    expect(await ordinary[1].isCardItem()).toBe(false);
-    expect(result.titles.filter((title) => title === '')).toHaveLength(5);
+    expect(result.titles.filter((title) => title === '')).toHaveLength(4);
     expect(result.titles.join(' ')).not.toContain('REMNOTECARDSEPARATOR');
     expect(plugin.storage.setLocal).toHaveBeenLastCalledWith(
       expect.stringMatching(/^additive:/),
@@ -51,7 +47,7 @@ describe('card creation empty answer items', () => {
       (await create(...args)).reverse()
     );
     await adapter.createCard({ content: text, parentId: parent._id });
-    const [first, , second] = await parent.getChildrenRem();
+    const [first, second] = await parent.getChildrenRem();
     for (const root of [first, second]) {
       const children = await root.getChildrenRem();
       const empties = children.filter((rem) => rem.text.length === 0);
@@ -62,7 +58,7 @@ describe('card creation empty answer items', () => {
     }
   });
 
-  it('also supports an explicit title without changing generic rem create', async () => {
+  it('also supports an explicit title', async () => {
     const { plugin, parent, adapter } = fixture();
     const cardText = normalizeCardMarkdown('- Question >>>\n  - One\n\n  - Two');
     const result = await adapter.createCard({
@@ -75,12 +71,6 @@ describe('card creation empty answer items', () => {
     const children = await question.getChildrenRem();
     expect(children[1].text).toEqual([]);
     expect(await children[1].isCardItem()).toBe(true);
-
-    const plain = await adapter.createNote({ content: cardText, parentId: parent._id });
-    const plainRoot = await plugin.rem.findOne(plain.remIds[0]);
-    const plainChildren = await plainRoot!.getChildrenRem();
-    expect(plainChildren[1].text).toEqual(['']);
-    expect(await plainChildren[1].isCardItem()).toBe(false);
   });
 
   it('reports unknown with recovery key and all known IDs when the setter fails', async () => {

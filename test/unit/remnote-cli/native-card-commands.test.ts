@@ -59,16 +59,14 @@ describe('native Rem card commands', () => {
   it('guides agents through official card text without inventing a card type option', async () => {
     const result = await runCliForTest(['card', 'create', '--help']);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('Question >> Answer');
     expect(result.stdout).toContain('Question >>>');
     expect(result.stdout).toMatch(/--content '- Question >>>\n\s+- Why\n\s+- Reason/);
-    expect(result.stdout).toContain('ordinary Markdown with real newlines');
     expect(result.stdout).toContain(
       'Use one empty answer bullet (two spaces followed by a hyphen)'
     );
     expect(result.stdout).toContain('becomes an empty native answer item');
     expect(result.stdout).toContain('Literal <, >, =, :: and → text inside multiline-card answers');
-    expect(result.stdout).toContain('or one standalone Markdown');
+    expect(result.stdout).toContain('Content uses one Markdown contract');
     expect(result.stdout).toContain('--source-url <url>');
     expect(result.stdout).toContain('styled as H1, H2 or H3');
     expect(result.stdout).toContain('JSON success data includes cards[]');
@@ -90,22 +88,22 @@ describe('native Rem card commands', () => {
       'card',
       'create',
       '--content',
-      'Question >>>\n  - Why\n  - Reason\n\n  -\n\n  - How\n  - Action',
+      '- Question >>>\n  - Why\n  - Reason\n\n  -\n\n  - How\n  - Action',
     ]);
     expect(result.exitCode).toBe(0);
     expect(execute).toHaveBeenCalledWith('create_card', {
-      content: 'Question >>>\n  - Why\n  - Reason\n  -\n  - How\n  - Action',
+      content: '- Question >>>\n  - Why\n  - Reason\n  -\n  - How\n  - Action',
     });
     execute.mockRestore();
   });
 
-  it('passes ordinary Markdown to create_card with blank answer sections preserved', async () => {
+  it('passes official card Markdown with blank answer sections preserved', async () => {
     const execute = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({
       remIds: ['question'],
       titles: ['Question'],
     });
     const content =
-      'Question >>>\n  - Why\n  - Reason\n\n  - How\n  - Action\n\n  - What\n  - Result\n\n  - 来源\n  - Evidence';
+      '- Question >>>\n  - Why\n  - Reason\n\n  - How\n  - Action\n\n  - What\n  - Result\n\n  - 来源\n  - Evidence';
     const result = await runCliForTest([
       'card',
       'create',
@@ -124,7 +122,7 @@ describe('native Rem card commands', () => {
     expect(result.exitCode).toBe(0);
     expect(execute).toHaveBeenCalledWith('create_card', {
       content:
-        'Question >>>\n  - Why\n  - Reason\n  -\n  - How\n  - Action\n  -\n  - What\n  - Result\n  -\n  - 来源\n  - Evidence',
+        '- Question >>>\n  - Why\n  - Reason\n  -\n  - How\n  - Action\n  -\n  - What\n  - Result\n  -\n  - 来源\n  - Evidence',
       title: 'Card batch',
       parentId: 'daily',
       tagRemIds: ['home-topic', 'term-topic'],
@@ -132,13 +130,13 @@ describe('native Rem card commands', () => {
     execute.mockRestore();
   });
 
-  it('passes standalone Markdown and its source URL directly to create_card', async () => {
+  it('passes official card Markdown and its source URL directly to create_card', async () => {
     const execute = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({
       remIds: ['question'],
       titles: ['原文｜标题'],
       cards: [],
     });
-    const content = '# 标题\n\n第一段\n\n## 第一节\n\n正文\n';
+    const content = '- 原文｜标题 >>>\n  - 第一段\n  -\n  - ## 第一节\n  - 正文';
     const result = await runCliForTest([
       'card',
       'create',
@@ -167,11 +165,12 @@ describe('native Rem card commands', () => {
       'card',
       'create',
       '--content',
-      '\n\nFirst >>>\r\n\r\n  - Why\r\n  - Reason\r\n\r\n\r\n  - How\r\n  - Action\r\n\r\nSecond >>>\r\n  - Result\r\n\r\n',
+      '\n\n- First >>>\r\n\r\n  - Why\r\n  - Reason\r\n\r\n\r\n  - How\r\n  - Action\r\n\r\n- Second >>>\r\n  - Result\r\n\r\n',
     ]);
     expect(result.exitCode).toBe(0);
     expect(execute).toHaveBeenCalledWith('create_card', {
-      content: 'First >>>\n  - Why\n  - Reason\n  -\n  - How\n  - Action\nSecond >>>\n  - Result',
+      content:
+        '- First >>>\n  - Why\n  - Reason\n  -\n  - How\n  - Action\n- Second >>>\n  - Result',
     });
     execute.mockRestore();
   });
@@ -185,11 +184,11 @@ describe('native Rem card commands', () => {
       'card',
       'create',
       '--content',
-      'First >>>\n  - A\n\nSecond >>>\n  - B',
+      '- First >>>\n  - A\n\n- Second >>>\n  - B',
     ]);
     expect(result.exitCode).toBe(0);
     expect(execute).toHaveBeenCalledWith('create_card', {
-      content: 'First >>>\n  - A\nSecond >>>\n  - B',
+      content: '- First >>>\n  - A\n- Second >>>\n  - B',
     });
     execute.mockRestore();
   });

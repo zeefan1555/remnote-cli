@@ -289,8 +289,7 @@ The command verifies every removed Rem ID before reporting success.
 
 ## card create
 
-Create review cards from RemNote's official card text or one standalone Markdown
-document beginning with an H1 title.
+Create review cards from RemNote's official Markdown card text.
 
 ```bash
 remnote-cli card create --content <text> [options]
@@ -319,13 +318,11 @@ Behavior rules:
 - One `--content` value may contain multiple cards.
 - Literal `<`, `>`, `=`, `::` and `→` text inside multiline-card answers is
   protected from the native card parser and restored in the same answer Rem.
-  Single-line `Question -> Answer` syntax is not rewritten.
 - Answer bullets beginning with `#`, `##` or `###` plus a space are flattened
   and styled as H1, H2 or H3. Prefixes are removed after creation; H4-H6 are
   rejected. Tokens such as `#topic` and `C#` remain literal.
-- Standalone Markdown becomes one `原文｜<H1>` card and preserves paragraph
-  blank lines. `--source-url` is required and attaches one native Source link
-  to the card root.
+- `--source-url` does not change the Markdown contract; it attaches one verified
+  native Source link to every created card root.
 - RemNote determines the technical card type and direction from the official syntax. There is no card-type option.
 - `title` can create or name a parent structure; it is not part of the review question.
 - Native references use `[[id:<remId>]]`.
@@ -338,8 +335,6 @@ Behavior rules:
 Examples:
 
 ```bash
-remnote-cli card create --content "Question >> Answer"
-
 remnote-cli card create \\
   --content '- Question >>>
   - Why
@@ -351,7 +346,6 @@ remnote-cli card create \\
   --tag-ids <home-topic-id> <term-topic-id> \\
   --kb-id <kb-id>
 
-remnote-cli card create --content "Question >> Answer" --title "Topic cards" --parent-id <parent-rem-id> --tag-ids <home-topic-id> <term-topic-id>
 ```
 
 Official import syntax:

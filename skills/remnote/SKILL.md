@@ -196,23 +196,20 @@ card-item status, parent, and native card identity before returning success. A
 failed verification is an unknown outcome; use the reported IDs to read back,
 not to replay the write. One invocation uses one parent and tag set.
 Literal `<`, `>`, `=`, `::` and `→` text inside multiline-card answers is
-protected during creation and restored in the same answer Rem; single-line
-`Question -> Answer` syntax remains available to RemNote. JSON success data includes `cards[]` with
+protected during creation and restored in the same answer Rem. JSON success data includes `cards[]` with
 ordered answer IDs and structural facts. Use those exact IDs for post-create
 formatting and verification instead of matching `titles`.
 Answer bullets beginning with `#`, `##` or `###` plus a space are flattened and
 styled as H1, H2 or H3 by `card create`; H4-H6 are rejected. Hashtags and C#
 that do not use Markdown heading syntax remain literal text.
-One standalone Markdown document beginning with an H1 can be passed directly;
-the CLI creates one `原文｜<H1>` card, preserves paragraph blank lines, and requires
-`--source-url` to attach the native Source link.
+One Markdown contract is accepted: a top-level `- <question> >>>` card with
+two-space-indented answer bullets. `--source-url` adds the native Source link
+without changing that content syntax.
 RemNote determines the technical card type from the text; the CLI has no
 `--card-type` option and no card plan or content-file mode. Ordinary `rem create`
 keeps its existing content handling.
 
 ```bash
-remnote-cli card create --content "Question >> Answer" --parent-id PARENT_REM_ID --tag-ids TAG_REM_ID
-
 remnote-cli card create \\
   --content '- Question >>>
   - Why
