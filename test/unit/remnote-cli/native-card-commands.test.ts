@@ -68,6 +68,9 @@ describe('native Rem card commands', () => {
     );
     expect(result.stdout).toContain('becomes an empty native answer item');
     expect(result.stdout).toContain('Literal <, >, =, :: and → text inside multiline-card answers');
+    expect(result.stdout).toContain('or one standalone Markdown');
+    expect(result.stdout).toContain('--source-url <url>');
+    expect(result.stdout).toContain('styled as H1, H2 or H3');
     expect(result.stdout).toContain('JSON success data includes cards[]');
     expect(result.stdout).toContain('instead of matching returned titles');
     expect(result.stdout).toContain("RemNote's native parser determines");
@@ -125,6 +128,32 @@ describe('native Rem card commands', () => {
       title: 'Card batch',
       parentId: 'daily',
       tagRemIds: ['home-topic', 'term-topic'],
+    });
+    execute.mockRestore();
+  });
+
+  it('passes standalone Markdown and its source URL directly to create_card', async () => {
+    const execute = vi.spyOn(DirectClient.prototype, 'execute').mockResolvedValue({
+      remIds: ['question'],
+      titles: ['原文｜标题'],
+      cards: [],
+    });
+    const content = '# 标题\n\n第一段\n\n## 第一节\n\n正文\n';
+    const result = await runCliForTest([
+      'card',
+      'create',
+      '--content',
+      content,
+      '--source-url',
+      'https://github.com/example/article.md',
+      '--kb-id',
+      'kb',
+    ]);
+
+    expect(result.exitCode).toBe(0);
+    expect(execute).toHaveBeenCalledWith('create_card', {
+      content,
+      sourceUrl: 'https://github.com/example/article.md',
     });
     execute.mockRestore();
   });

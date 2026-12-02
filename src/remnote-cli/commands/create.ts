@@ -9,6 +9,7 @@ import type { CommandCatalog } from '../spec/command-spec.js';
 export interface CreateCommandInput extends Record<string, unknown> {
   title?: string;
   content?: string;
+  sourceUrl?: string;
   parentId?: string;
   tagRemIds?: string[];
   asDocument?: boolean;

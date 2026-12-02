@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.45] - 2026-12-02
+
+### Added
+
+- Accept one standalone Markdown document as `card create --content`: a unique
+  H1 becomes the verbatim-card question, H2/H3 become flat heading answers, and
+  `--source-url` attaches the verified native web-link Source.
+- Treat multiline-card answer bullets beginning with `#`, `##` or `###` as
+  Markdown H1-H3 headings: create flat answer Rems, remove the marker and
+  verify the native font size before success.
+
+### Fixed
+
+- Reject H4-H6 headings before any write while preserving `#topic`, `C#` and
+  other non-heading hash text literally.
+
 ## [0.1.44] - 2026-12-02
 
 ### Fixed

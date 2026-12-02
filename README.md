@@ -305,7 +305,8 @@ the native status and then reads the exact Rem back.
 
 ## Create cards with official text
 
-`card create` passes RemNote's official card text directly to the native parser.
+`card create` accepts RemNote's official card text or one standalone Markdown
+document that begins with an H1 title.
 Run `remnote-cli card create --help` for single-line, multiline and multi-card
 examples.
 
@@ -332,6 +333,11 @@ not kept around an explicit separator or between top-level cards.
 Literal `<`, `>`, `=`, `::` and `→` text inside multiline-card answers is protected
 during native parsing and restored in the same answer Rem. Single-line
 `Question -> Answer` syntax remains available to RemNote and is not rewritten.
+Answer bullets beginning with `#`, `##` or `###` plus a space are flattened and
+styled as H1, H2 or H3; the prefixes are removed after creation. Four or more
+heading levels are rejected. Tokens such as `#topic` and `C#` remain literal.
+Standalone Markdown becomes one `原文｜<H1>` card, preserves paragraph blank
+lines, and requires `--source-url` so the root carries a native Source link.
 If verification fails, it reports an unknown outcome and known IDs for readback;
 do not retry blindly. Ordinary `rem create` input keeps its existing behavior.
 

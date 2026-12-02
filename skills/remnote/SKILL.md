@@ -200,6 +200,12 @@ protected during creation and restored in the same answer Rem; single-line
 `Question -> Answer` syntax remains available to RemNote. JSON success data includes `cards[]` with
 ordered answer IDs and structural facts. Use those exact IDs for post-create
 formatting and verification instead of matching `titles`.
+Answer bullets beginning with `#`, `##` or `###` plus a space are flattened and
+styled as H1, H2 or H3 by `card create`; H4-H6 are rejected. Hashtags and C#
+that do not use Markdown heading syntax remain literal text.
+One standalone Markdown document beginning with an H1 can be passed directly;
+the CLI creates one `原文｜<H1>` card, preserves paragraph blank lines, and requires
+`--source-url` to attach the native Source link.
 RemNote determines the technical card type from the text; the CLI has no
 `--card-type` option and no card plan or content-file mode. Ordinary `rem create`
 keeps its existing content handling.
