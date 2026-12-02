@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.46] - 2026-12-02
+
+### Changed
+
+- Remove standalone article Markdown detection from `card create`; the command
+  accepts only the official `- <question> >>>` card Markdown contract.
+- Keep H1-H3 answer-marker normalization and literal-character restoration for
+  that single input path.
+
 ## [0.1.45] - 2026-12-02
 
 ### Added

@@ -14,7 +14,7 @@ describe('card creation fidelity receipt', () => {
     const { plugin, parent, adapter } = fixture();
     const result = await adapter.createCard({
       content:
-        '- Question >>>\n  - A -> B\n  - C → D\n  - E -> F → G\n  - if left == right\n  - score > 10\n  - score < 20\n  - Term :: Definition\n- Single-line -> syntax stays intact',
+        '- Question >>>\n  - A -> B\n  - C → D\n  - E -> F → G\n  - if left == right\n  - score > 10\n  - score < 20\n  - Term :: Definition',
       parentId: parent._id,
     });
 
@@ -27,10 +27,7 @@ describe('card creation fidelity receipt', () => {
     expect(parserInput).not.toContain('score > 10');
     expect(parserInput).not.toContain('score < 20');
     expect(parserInput).not.toContain('Term :: Definition');
-    expect(parserInput).toContain('Single-line -> syntax stays intact');
-
-    const [question, ordinary] = await parent.getChildrenRem();
-    expect(ordinary.text).toEqual(['Single-line -> syntax stays intact']);
+    const [question] = await parent.getChildrenRem();
     const answers = await question.getChildrenRem();
     expect(
       await Promise.all(answers.map((answer) => plugin.richText.toString(answer.text)))
@@ -143,11 +140,11 @@ describe('card creation fidelity receipt', () => {
     expect(plugin.rem.createTreeWithMarkdown).not.toHaveBeenCalled();
   });
 
-  it('accepts standalone Markdown and attaches its native source link', async () => {
+  it('attaches a native source link to an official Markdown card', async () => {
     const { plugin, parent, adapter } = fixture();
     const sourceUrl = 'https://github.com/example/article.md';
     const result = await adapter.createCard({
-      content: '# 标题\n\n开场\n\n## 小节\n\n正文\n',
+      content: '- 原文｜标题 >>>\n  - 开场\n  -\n  - ## 小节\n  - 正文',
       sourceUrl,
       parentId: parent._id,
     });
@@ -162,7 +159,6 @@ describe('card creation fidelity receipt', () => {
       '开场',
       '',
       '小节',
-      '',
       '正文',
     ]);
     expect(result.cards[0].answers[2].fontSize).toBe('H2');
@@ -174,15 +170,14 @@ describe('card creation fidelity receipt', () => {
     );
   });
 
-  it('requires a source URL for standalone Markdown before writing', async () => {
+  it('rejects a bare H1 document instead of auto-wrapping a second input mode', async () => {
     const { plugin, adapter, parent } = fixture();
-
     await expect(
       adapter.createCard({
-        content: '# 标题\n\n正文\n',
+        content: '# 只是文章标题\n\n正文\n',
         parentId: parent._id,
       })
-    ).rejects.toMatchObject({ type: 'usage', subtype: 'source_url_required' });
+    ).rejects.toMatchObject({ type: 'usage', subtype: 'invalid_card_markdown' });
     expect(plugin.rem.createTreeWithMarkdown).not.toHaveBeenCalled();
   });
 

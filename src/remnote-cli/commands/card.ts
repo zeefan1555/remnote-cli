@@ -7,15 +7,11 @@ import { emit } from '../output/runtime.js';
 import { CliFailure } from '../output/errors.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { readContentFileOrStdin } from './content-input.js';
-import { isStandaloneMarkdown } from '../../business/card-markdown.js';
+import { prepareCardMarkdown } from '../../business/card-input.js';
 
 const helpText = `
-Content accepts RemNote's official card text syntax or one standalone Markdown
-document beginning with an H1 title. Examples:
-
-  remnote-cli card create --content "Question >> Answer"
-
-Write multiline text as ordinary Markdown with real newlines:
+Content uses one Markdown contract: RemNote's official card text syntax.
+Examples:
 
 remnote-cli card create \\
   --content '- Question >>>
@@ -38,17 +34,15 @@ the card direction and type; do not pass a separate card-type option. Use
 [[id:<remId>]] for exact native references.
 
 Literal <, >, =, :: and → text inside multiline-card answers is protected from
-the card parser and restored in the same answer Rem. Single-line question ->
-answer syntax is left to RemNote unchanged.
+the card parser and restored in the same answer Rem.
 
 Answer bullets beginning with #, ## or ### followed by a space are flattened and
 styled as H1, H2 or H3. The prefixes are removed after creation. Four or more
 heading levels are rejected. Tokens such as #topic and C# without a following
 space remain literal text.
 
-For standalone Markdown, an H1 title becomes 原文｜<title>, H2/H3 remain flat
-heading answers, paragraph blank lines remain empty answers, and --source-url is
-required so the created card carries one native Source link.
+When --source-url is provided, card create attaches one verified native Source
+link to every created card root. It does not change the content syntax.
 
 JSON success data includes cards[] with each card root/question, ordered answer
 IDs, answer text hashes, child and Card IDs, and non-card child IDs. Apply answer
@@ -59,42 +53,13 @@ card-format Skill and lint the reviewed text before calling this command.
 
 Official syntax: https://help.remnote.com/en/articles/9252072-how-to-import-flashcards-from-text`;
 
-/** Normalize blank-line convenience syntax to an explicit empty answer bullet. */
-export function normalizeCardMarkdown(content: string): string {
-  const lines = content.replace(/\r\n?/g, '\n').split('\n');
-  const output: string[] = [];
-  let pendingBlank = false;
-
-  for (const line of lines) {
-    if (line.trim() === '') {
-      pendingBlank = output.length > 0;
-      continue;
-    }
-    const isAnswer = /^ {2}-(?:\s|$)/.test(line);
-    const isEmptyAnswer = /^ {2}-[ \t]*$/.test(line);
-    if (
-      pendingBlank &&
-      !isEmptyAnswer &&
-      output.length > 0 &&
-      isAnswer &&
-      /^ {2}-(?:\s|$)/.test(output.at(-1)!) &&
-      !/^ {2}-[ \t]*$/.test(output.at(-1)!)
-    )
-      output.push('  -');
-    output.push(line);
-    pendingBlank = false;
-  }
-
-  return output.join('\n');
-}
-
 export function registerCardCommands(
   program: Command,
   catalog: CommandCatalog,
   parent: Command
 ): void {
   const subprogram = catalog.action(parent, 'create', {
-    description: 'Create review cards from official card text or standalone Markdown',
+    description: 'Create review cards from official Markdown card text',
     risk: 'write',
     bridge: 'required',
   });
@@ -108,11 +73,8 @@ export function registerCardCommands(
     .option('--tag-ids <tagRemIds...>', 'Exact tag Rem IDs to add')
     .addHelpText('after', helpText)
     .action(async (opts) => {
-      const sourceContent = opts.content as string;
       const payload: CreateCommandInput = {
-        content: isStandaloneMarkdown(sourceContent)
-          ? sourceContent
-          : normalizeCardMarkdown(sourceContent),
+        content: prepareCardMarkdown(opts.content as string),
       };
       if (opts.sourceUrl) payload.sourceUrl = opts.sourceUrl;
       if (opts.title) payload.title = opts.title;
