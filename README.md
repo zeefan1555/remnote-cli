@@ -329,9 +329,9 @@ answer bullet (`  -`) between groups; `card create` verifies it becomes an empty
 native card answer item. A single blank line between answer bullets is accepted
 and normalized to the same separator so old input remains safe. Blank lines are
 not kept around an explicit separator or between top-level cards.
-Literal `->` and `→` text inside multiline-card answers is protected during native
-parsing and restored in the same answer Rem. Single-line `Question -> Answer`
-syntax remains available to RemNote and is not rewritten.
+Literal `<`, `>`, `=`, `::` and `→` text inside multiline-card answers is protected
+during native parsing and restored in the same answer Rem. Single-line
+`Question -> Answer` syntax remains available to RemNote and is not rewritten.
 If verification fails, it reports an unknown outcome and known IDs for readback;
 do not retry blindly. Ordinary `rem create` input keeps its existing behavior.
 

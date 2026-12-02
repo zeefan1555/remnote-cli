@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.44] - 2026-12-02
+
+### Fixed
+
+- Protect literal `<`, `>`, `=`, `::` and `→` characters inside multiline-card
+  answers from the native card parser, then restore their exact rich text.
+- Cover comparison and descriptor-like text such as `>10`, `left == right` and
+  `Term :: Definition` with card-fidelity regression tests.
+
 ## [0.1.43] - 2026-11-30
 
 ### Added

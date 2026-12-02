@@ -3099,7 +3099,7 @@ export class RemAdapter {
     for (const [index, line] of lines.entries()) {
       if (/^\S/.test(line)) inMultilineCard = />>>\s*$/.test(line);
       if (inMultilineCard && /^ {2}-[ \t]/.test(line)) {
-        lines[index] = line.replace(/->|→/g, (text) => {
+        lines[index] = line.replace(/::|[<>=]|→/g, (text) => {
           const token = `${prefix}LITERAL${literalTokens.length}X`;
           literalTokens.push({ token, text });
           return token;

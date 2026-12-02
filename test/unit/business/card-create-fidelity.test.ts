@@ -10,11 +10,11 @@ function fixture() {
 }
 
 describe('card creation fidelity receipt', () => {
-  it('protects literal arrows only inside multiline-card answers and restores them', async () => {
+  it('protects literal card delimiters inside multiline-card answers and restores them', async () => {
     const { plugin, parent, adapter } = fixture();
     const result = await adapter.createCard({
       content:
-        '- Question >>>\n  - A -> B\n  - C → D\n  - E -> F → G\n- Single-line -> syntax stays intact',
+        '- Question >>>\n  - A -> B\n  - C → D\n  - E -> F → G\n  - if left == right\n  - score > 10\n  - score < 20\n  - Term :: Definition\n- Single-line -> syntax stays intact',
       parentId: parent._id,
     });
 
@@ -23,6 +23,10 @@ describe('card creation fidelity receipt', () => {
     expect(parserInput).not.toContain('A -> B');
     expect(parserInput).not.toContain('C → D');
     expect(parserInput).not.toContain('E -> F → G');
+    expect(parserInput).not.toContain('if left == right');
+    expect(parserInput).not.toContain('score > 10');
+    expect(parserInput).not.toContain('score < 20');
+    expect(parserInput).not.toContain('Term :: Definition');
     expect(parserInput).toContain('Single-line -> syntax stays intact');
 
     const [question, ordinary] = await parent.getChildrenRem();
@@ -30,7 +34,15 @@ describe('card creation fidelity receipt', () => {
     const answers = await question.getChildrenRem();
     expect(
       await Promise.all(answers.map((answer) => plugin.richText.toString(answer.text)))
-    ).toEqual(['A -> B', 'C → D', 'E -> F → G']);
+    ).toEqual([
+      'A -> B',
+      'C → D',
+      'E -> F → G',
+      'if left == right',
+      'score > 10',
+      'score < 20',
+      'Term :: Definition',
+    ]);
     expect(result.cards).toHaveLength(1);
     expect(result.cards[0]).toMatchObject({
       remId: question._id,
@@ -38,7 +50,7 @@ describe('card creation fidelity receipt', () => {
       answerRemIds: answers.map((answer) => answer._id),
       nonCardChildrenRemIds: [],
     });
-    expect(result.cards[0].answers).toHaveLength(3);
+    expect(result.cards[0].answers).toHaveLength(7);
     for (const answer of result.cards[0].answers) {
       expect(answer.childrenRemIds).toEqual([]);
       expect(answer.cardIds).toEqual([]);
