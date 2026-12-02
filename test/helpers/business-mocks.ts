@@ -46,6 +46,7 @@ export class MockRem {
   private aliasOwner: MockRem | null = null;
   private _taggedRems: MockRem[] = [];
   private _tagRems: MockRem[] = [];
+  private _sources: MockRem[] = [];
   private _isPowerupProperty = false;
   private _isPowerupPropertyListItem = false;
   private _isPowerupSlot = false;
@@ -61,6 +62,7 @@ export class MockRem {
   private _referencedRems: MockRem[] = [];
   private _referencingRems: MockRem[] = [];
   private _isCardItem = false;
+  private _fontSize: 'H1' | 'H2' | 'H3' | undefined;
   private taskLookup?: (id: string) => MockRem | undefined;
   private taskAll?: () => MockRem[];
 
@@ -271,6 +273,14 @@ export class MockRem {
     this.text = text;
   }
 
+  async getFontSize(): Promise<'H1' | 'H2' | 'H3' | undefined> {
+    return this._fontSize;
+  }
+
+  async setFontSize(fontSize: 'H1' | 'H2' | 'H3' | undefined): Promise<void> {
+    this._fontSize = fontSize;
+  }
+
   async setBackText(text: RichTextInterface): Promise<void> {
     this.backText = text;
   }
@@ -331,6 +341,15 @@ export class MockRem {
   async removeTag(tagId: string): Promise<void> {
     this.tags = this.tags.filter((id) => id !== tagId);
     this._tagRems = this._tagRems.filter((tag) => tag._id !== tagId);
+  }
+
+  async addSource(source: PluginRem | string): Promise<void> {
+    const rem = typeof source === 'string' ? this.taskLookup?.(source) : (source as MockRem);
+    if (rem && !this._sources.some((item) => item._id === rem._id)) this._sources.push(rem);
+  }
+
+  async getSources(): Promise<MockRem[]> {
+    return this._sources;
   }
 
   setTodoMock(isTodo: boolean, status?: 'Finished' | 'Unfinished'): void {
@@ -465,6 +484,20 @@ export class MockRemNotePlugin {
     createRem: vi.fn(async (): Promise<MockRem> => {
       const id = `rem_${this.nextId++}`;
       const rem = this.makeRem(id, '');
+      this.rems.set(id, rem);
+      return rem;
+    }),
+
+    createLinkRem: vi.fn(async (url: string, addTitle = false): Promise<MockRem> => {
+      const existing = [...this.rems.values()].find((rem) =>
+        rem.text.some(
+          (part) => typeof part === 'object' && part !== null && 'iUrl' in part && part.iUrl === url
+        )
+      );
+      if (existing) return existing;
+      const id = `link_${this.nextId++}`;
+      const rem = this.makeRem(id, '');
+      rem.text = [{ i: 'm', iUrl: url, text: addTitle ? url : url } as RichTextInterface[number]];
       this.rems.set(id, rem);
       return rem;
     }),

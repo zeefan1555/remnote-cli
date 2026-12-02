@@ -71,6 +71,121 @@ describe('card creation fidelity receipt', () => {
     ]);
   });
 
+  it('normalizes multiline-card heading prefixes into flat answer font sizes', async () => {
+    const { plugin, parent, adapter } = fixture();
+    const result = await adapter.createCard({
+      content:
+        '- Question >>>\n  - Intro\n  -\n  - # H1 title\n  - H1 body\n  -\n  - ## H2 title\n  - H2 body\n  -\n  - ### H3 title\n  - H3 body\n  -\n  - #话题\n  - C# language',
+      parentId: parent._id,
+    });
+
+    const parserInput = plugin.rem.createTreeWithMarkdown.mock.calls[0]?.[0];
+    expect(parserInput).toBeTypeOf('string');
+    expect(parserInput).not.toContain('- # H1 title');
+    expect(parserInput).not.toContain('- ## H2 title');
+    expect(parserInput).not.toContain('- ### H3 title');
+    expect(parserInput).toContain('#话题');
+    expect(parserInput).toContain('C# language');
+
+    const [question] = await parent.getChildrenRem();
+    const answers = await question.getChildrenRem();
+    expect(
+      await Promise.all(answers.map((answer) => plugin.richText.toString(answer.text)))
+    ).toEqual([
+      'Intro',
+      '',
+      'H1 title',
+      'H1 body',
+      '',
+      'H2 title',
+      'H2 body',
+      '',
+      'H3 title',
+      'H3 body',
+      '',
+      '#话题',
+      'C# language',
+    ]);
+    expect(result.cards).toHaveLength(1);
+    expect(result.cards[0].answers.map((answer) => answer.fontSize)).toEqual([
+      undefined,
+      undefined,
+      'H1',
+      undefined,
+      undefined,
+      'H2',
+      undefined,
+      undefined,
+      'H3',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    for (const answer of answers) {
+      expect(await answer.getChildrenRem()).toEqual([]);
+      expect(await answer.getCards()).toEqual([]);
+    }
+  });
+
+  it('rejects heading levels deeper than H3 before writing', async () => {
+    const { plugin, adapter, parent } = fixture();
+
+    await expect(
+      adapter.createCard({
+        content: '- Question >>>\n  - #### Too deep',
+        parentId: parent._id,
+      })
+    ).rejects.toMatchObject({
+      type: 'usage',
+      subtype: 'unsupported_card_heading',
+    });
+    expect(plugin.rem.createTreeWithMarkdown).not.toHaveBeenCalled();
+  });
+
+  it('accepts standalone Markdown and attaches its native source link', async () => {
+    const { plugin, parent, adapter } = fixture();
+    const sourceUrl = 'https://github.com/example/article.md';
+    const result = await adapter.createCard({
+      content: '# 标题\n\n开场\n\n## 小节\n\n正文\n',
+      sourceUrl,
+      parentId: parent._id,
+    });
+
+    const parserInput = plugin.rem.createTreeWithMarkdown.mock.calls[0]?.[0];
+    expect(parserInput).toBeTypeOf('string');
+    expect(parserInput).toContain('- 原文｜标题 >>>');
+    expect(parserInput).not.toContain('- ## 小节');
+    expect(result.cards).toHaveLength(1);
+    expect(result.cards[0].question).toBe('原文｜标题');
+    expect(result.cards[0].answers.map((answer) => answer.text)).toEqual([
+      '开场',
+      '',
+      '小节',
+      '',
+      '正文',
+    ]);
+    expect(result.cards[0].answers[2].fontSize).toBe('H2');
+    expect(result.cards[0].sourceRemIds).toHaveLength(1);
+    const root = await plugin.rem.findOne(result.cards[0].remId);
+    expect(root).not.toBeNull();
+    expect((await root!.getSources()).map((source) => source._id)).toEqual(
+      result.cards[0].sourceRemIds
+    );
+  });
+
+  it('requires a source URL for standalone Markdown before writing', async () => {
+    const { plugin, adapter, parent } = fixture();
+
+    await expect(
+      adapter.createCard({
+        content: '# 标题\n\n正文\n',
+        parentId: parent._id,
+      })
+    ).rejects.toMatchObject({ type: 'usage', subtype: 'source_url_required' });
+    expect(plugin.rem.createTreeWithMarkdown).not.toHaveBeenCalled();
+  });
+
   it('reports an unknown outcome when a protected arrow cannot be restored', async () => {
     const { plugin, adapter, parent } = fixture();
     const create = plugin.rem.createTreeWithMarkdown.getMockImplementation();

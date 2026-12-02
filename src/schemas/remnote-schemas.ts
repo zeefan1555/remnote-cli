@@ -81,6 +81,14 @@ export const CreateNoteSchema = z
       .describe(
         'Content as child bullets (markdown supported, including exact references as [[id:<remId>]])'
       ),
+    sourceUrl: z
+      .string()
+      .url()
+      .refine((value) => /^https?:\/\//i.test(value), {
+        message: 'sourceUrl must be an absolute http(s) URL',
+      })
+      .optional()
+      .describe('Attach this native web-link Source to every created card root'),
     parentId: z.string().optional().describe('Parent Rem ID'),
     tagRemIds: z.array(z.string()).optional().describe('Exact tag Rem IDs to apply'),
     asDocument: z

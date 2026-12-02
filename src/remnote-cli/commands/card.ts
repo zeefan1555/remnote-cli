@@ -7,9 +7,11 @@ import { emit } from '../output/runtime.js';
 import { CliFailure } from '../output/errors.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { readContentFileOrStdin } from './content-input.js';
+import { isStandaloneMarkdown } from '../../business/card-markdown.js';
 
 const helpText = `
-Content uses RemNote's official card text syntax. Examples:
+Content accepts RemNote's official card text syntax or one standalone Markdown
+document beginning with an H1 title. Examples:
 
   remnote-cli card create --content "Question >> Answer"
 
@@ -38,6 +40,15 @@ the card direction and type; do not pass a separate card-type option. Use
 Literal <, >, =, :: and → text inside multiline-card answers is protected from
 the card parser and restored in the same answer Rem. Single-line question ->
 answer syntax is left to RemNote unchanged.
+
+Answer bullets beginning with #, ## or ### followed by a space are flattened and
+styled as H1, H2 or H3. The prefixes are removed after creation. Four or more
+heading levels are rejected. Tokens such as #topic and C# without a following
+space remain literal text.
+
+For standalone Markdown, an H1 title becomes 原文｜<title>, H2/H3 remain flat
+heading answers, paragraph blank lines remain empty answers, and --source-url is
+required so the created card carries one native Source link.
 
 JSON success data includes cards[] with each card root/question, ordered answer
 IDs, answer text hashes, child and Card IDs, and non-card child IDs. Apply answer
@@ -83,7 +94,7 @@ export function registerCardCommands(
   parent: Command
 ): void {
   const subprogram = catalog.action(parent, 'create', {
-    description: 'Create review cards from RemNote official card text',
+    description: 'Create review cards from official card text or standalone Markdown',
     risk: 'write',
     bridge: 'required',
   });
@@ -91,14 +102,19 @@ export function registerCardCommands(
 
   subprogram
     .requiredOption('--content <text>', 'RemNote official card text', validate)
+    .option('--source-url <url>', 'Attach this native web-link Source to every created card')
     .option('--title <text>', 'Optional title for a parent Rem', validate)
     .option('--parent-id <id>', 'Parent Rem ID', validate)
     .option('--tag-ids <tagRemIds...>', 'Exact tag Rem IDs to add')
     .addHelpText('after', helpText)
     .action(async (opts) => {
+      const sourceContent = opts.content as string;
       const payload: CreateCommandInput = {
-        content: normalizeCardMarkdown(opts.content as string),
+        content: isStandaloneMarkdown(sourceContent)
+          ? sourceContent
+          : normalizeCardMarkdown(sourceContent),
       };
+      if (opts.sourceUrl) payload.sourceUrl = opts.sourceUrl;
       if (opts.title) payload.title = opts.title;
       if (opts.parentId) payload.parentId = opts.parentId;
       if (opts.tagIds && opts.tagIds.length > 0) payload.tagRemIds = opts.tagIds;
