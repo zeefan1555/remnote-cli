@@ -1,6 +1,6 @@
 # Versioning
 
-The current package version is **0.1.43**.
+The current package version is **0.1.44**.
 
 ## Policy
 
