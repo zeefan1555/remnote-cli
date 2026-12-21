@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.47] - 2026-12-21
+
+### Fixed
+
+- Keep exact native references when `card create` writes multiple cards. Patch
+  each created rich-text tree directly instead of applying stateful SDK
+  replacements across the full batch, which could reuse a prior target and
+  leave a numeric placeholder suffix on later cards.
+
 ## [0.1.46] - 2026-12-02
 
 ### Changed

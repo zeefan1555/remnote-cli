@@ -2614,10 +2614,6 @@ export class RemAdapter {
     }
   }
 
-  private async createRemReferenceRichText(remId: string): Promise<RichTextInterface> {
-    return await this.plugin.richText.rem(remId).value();
-  }
-
   private async runJournaledWrite<T>(
     kind: 'additive' | 'destructive',
     operation: string,
@@ -2739,20 +2735,67 @@ export class RemAdapter {
     return { markdown: preparedMarkdown, idReferenceTokens };
   }
 
-  private async replaceIdReferenceTokensInRichText(
+  private replaceIdReferenceTokensInRichText(
     richText: RichTextInterface,
     idReferenceTokens: IdReferenceToken[]
-  ): Promise<RichTextInterface> {
-    let nextRichText = richText;
-    for (const token of idReferenceTokens) {
-      const replacement = await this.createRemReferenceRichText(token.remId);
-      nextRichText = await this.plugin.richText.replaceAllRichText(
-        nextRichText,
-        [token.placeholder],
-        replacement
-      );
-    }
-    return nextRichText;
+  ): { richText: RichTextInterface; changed: boolean } {
+    let changed = false;
+
+    const replaceInText = (
+      text: string,
+      wrap: (part: string) => RichTextInterface[number]
+    ): RichTextInterface => {
+      let cursor = 0;
+      const result: RichTextInterface = [];
+
+      while (cursor < text.length) {
+        let matchIndex = -1;
+        let matchToken: IdReferenceToken | undefined;
+        for (const token of idReferenceTokens) {
+          const index = text.indexOf(token.placeholder, cursor);
+          if (
+            index !== -1 &&
+            (matchIndex === -1 ||
+              index < matchIndex ||
+              (index === matchIndex && token.placeholder.length > matchToken!.placeholder.length))
+          ) {
+            matchIndex = index;
+            matchToken = token;
+          }
+        }
+
+        if (matchIndex === -1 || !matchToken) {
+          result.push(wrap(text.slice(cursor)));
+          break;
+        }
+        if (matchIndex > cursor) result.push(wrap(text.slice(cursor, matchIndex)));
+        result.push({ i: 'q', _id: matchToken.remId } as RichTextInterface[number]);
+        changed = true;
+        cursor = matchIndex + matchToken.placeholder.length;
+      }
+
+      return result;
+    };
+
+    const nextRichText = richText.flatMap((element) => {
+      if (typeof element === 'string') {
+        return idReferenceTokens.some((token) => element.includes(token.placeholder))
+          ? replaceInText(element, (part) => part)
+          : [element];
+      }
+      if (
+        element &&
+        typeof element === 'object' &&
+        element.i === 'm' &&
+        typeof element.text === 'string' &&
+        idReferenceTokens.some((token) => element.text!.includes(token.placeholder))
+      ) {
+        return replaceInText(element.text, (part) => ({ ...element, text: part }));
+      }
+      return [element];
+    }) as RichTextInterface;
+
+    return { richText: changed ? nextRichText : richText, changed };
   }
 
   private async applyIdReferenceTokensToRem(
@@ -2765,20 +2808,24 @@ export class RemAdapter {
     }
 
     if (rem.text) {
-      const text = await this.replaceIdReferenceTokensInRichText(
+      const replaced = this.replaceIdReferenceTokensInRichText(
         rem.text,
         preparedMarkdown.idReferenceTokens
       );
-      this.assertWriteEnabled(beforeMutation);
-      await rem.setText(text);
+      if (replaced.changed) {
+        this.assertWriteEnabled(beforeMutation);
+        await rem.setText(replaced.richText);
+      }
     }
     if (rem.backText) {
-      const back = await this.replaceIdReferenceTokensInRichText(
+      const replaced = this.replaceIdReferenceTokensInRichText(
         rem.backText,
         preparedMarkdown.idReferenceTokens
       );
-      this.assertWriteEnabled(beforeMutation);
-      await rem.setBackText(back);
+      if (replaced.changed) {
+        this.assertWriteEnabled(beforeMutation);
+        await rem.setBackText(replaced.richText);
+      }
     }
     const updated = await this.plugin.rem.findOne(rem._id);
     if (!updated) throw new Error(`Created Rem disappeared: ${rem._id}`);
@@ -2788,10 +2835,8 @@ export class RemAdapter {
   private async parseMarkdownWithIdReferenceTokens(markdown: string): Promise<RichTextInterface> {
     const preparedMarkdown = await this.prepareMarkdownIdReferenceTokens(markdown);
     const richText = await this.plugin.richText.parseFromMarkdown(preparedMarkdown.markdown);
-    return await this.replaceIdReferenceTokensInRichText(
-      richText,
-      preparedMarkdown.idReferenceTokens
-    );
+    return this.replaceIdReferenceTokensInRichText(richText, preparedMarkdown.idReferenceTokens)
+      .richText;
   }
 
   private async createSingleRemWithPreparedMarkdown(
