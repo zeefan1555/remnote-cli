@@ -1,4 +1,5 @@
 import { InvalidArgumentError, type Command } from 'commander';
+import { CliFailure } from '../output/errors.js';
 
 /**
  * A memory-safe cache that stores the flattened list of registered flags for each Command.
@@ -102,4 +103,31 @@ export function validateNotFlag(value: string, cmd?: Command): string {
     );
   }
   return value;
+}
+
+/** Reject malformed variadic tag arguments before any Bridge request or write. */
+export function validateTagIdOptions(
+  values: unknown,
+  optionName = '--tag-ids'
+): string[] | undefined {
+  if (values === undefined) return undefined;
+  if (!Array.isArray(values) || values.some((value) => typeof value !== 'string')) {
+    throw new CliFailure('usage', 'invalid_tag_ids', `${optionName} must contain tag Rem IDs`);
+  }
+
+  const invalidTagIds = values.filter((value) => !value || /[,\s]/.test(value));
+  if (invalidTagIds.length > 0) {
+    const renderedTagIds = invalidTagIds.map((value) => JSON.stringify(value)).join(', ');
+    throw new CliFailure(
+      'usage',
+      'invalid_tag_ids',
+      `Invalid ${optionName} value${invalidTagIds.length === 1 ? '' : 's'}: ${renderedTagIds}. Pass multiple IDs as separate space-separated arguments, for example ${optionName} <id1> <id2>; do not join them with commas or include whitespace.`,
+      {
+        hint: `Use ${optionName} <id1> <id2>; do not join IDs with commas or include whitespace.`,
+        details: { option: optionName, invalidTagIds },
+      }
+    );
+  }
+
+  return values as string[];
 }

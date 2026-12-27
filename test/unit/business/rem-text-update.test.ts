@@ -100,6 +100,67 @@ describe('safe Rem own-text updates', () => {
     expect(flagWrite).not.toHaveBeenCalled();
   });
 
+  it('preserves literal arrows and delimiters in an answer update', async () => {
+    const content =
+      '先觉察 → 再打分 → 最后调整; left == right; score > 10; score < 20; Term :: Definition';
+    plugin.richText.parseFromMarkdown.mockImplementation(async (markdown) => [
+      markdown.replace(/→|::|[<>=]/g, 'CORRUPTED'),
+    ]);
+
+    const result = await adapter.updateAnswer({
+      remId: 'answer',
+      cardId: 'question',
+      content,
+      expectedTextHash: await contentHash(answer.text),
+    });
+
+    const parserInput = plugin.richText.parseFromMarkdown.mock.calls.at(-1)?.[0];
+    expect(parserInput).toBeTypeOf('string');
+    expect(parserInput).not.toContain('→');
+    expect(parserInput).not.toContain('::');
+    expect(parserInput).not.toMatch(/[<>=]/);
+    expect(answer.text).toEqual([content]);
+    expect(result.titles).toEqual([content]);
+    expect(result.titles[0]).not.toContain('CORRUPTED');
+    expect(result.textHash).toBe(await contentHash(answer.text));
+  });
+
+  it('preserves literal arrows around native references during an answer update', async () => {
+    plugin.addTestRem('source', 'Source');
+    const content = '先觉察 → 见 [[id:source]] → 最后调整';
+    plugin.richText.parseFromMarkdown.mockImplementation(async (markdown) => [
+      markdown.replace(/→/g, '>>'),
+    ]);
+
+    const result = await adapter.updateAnswer({
+      remId: 'answer',
+      cardId: 'question',
+      content,
+      expectedTextHash: await contentHash(answer.text),
+    });
+
+    expect(answer.text).toEqual(['先觉察 → 见 ', { i: 'q', _id: 'source' }, ' → 最后调整']);
+    expect(result.titles).toEqual(['先觉察 → 见 [[Source]] → 最后调整']);
+    expect(result.textHash).toBe(await contentHash(answer.text));
+  });
+
+  it('preserves literal arrows in a card question update', async () => {
+    const content = '为什么 → 先觉察 → 再打分';
+    plugin.richText.parseFromMarkdown.mockImplementation(async (markdown) => [
+      markdown.replace(/→/g, '>>'),
+    ]);
+
+    const result = await adapter.updateNote({
+      remId: 'question',
+      content,
+      expectedTextHash: await contentHash(question.text),
+    });
+
+    expect(question.text).toEqual([content]);
+    expect(result.titles).toEqual([content]);
+    expect(result.textHash).toBe(await contentHash(question.text));
+  });
+
   it('protects the card owner when rem update targets a card-item child', async () => {
     const result = await adapter.updateNote({
       remId: 'answer',

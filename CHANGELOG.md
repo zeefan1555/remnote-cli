@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.48] - 2026-12-27
+
+### Fixed
+
+- Reject comma-joined or whitespace-containing `--tag-ids` values before any
+  write. Resolve every requested tag in the active knowledge base, fail closed
+  with the affected IDs when a tag is missing or cannot be attached, and verify
+  every association by readback.
+- Protect literal `<`, `>`, `=`, `::` and `→` text in card question and answer
+  updates before Markdown parsing, while preserving native references and the
+  existing expected-text-hash guard.
+
 ## [0.1.47] - 2026-12-21
 
 ### Fixed

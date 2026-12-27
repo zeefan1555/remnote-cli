@@ -1,6 +1,6 @@
 import { Command } from 'commander';
 import type { CommandCatalog } from '../spec/command-spec.js';
-import { validateNotFlag } from './arg-utils.js';
+import { validateNotFlag, validateTagIdOptions } from './arg-utils.js';
 import { executeCreate, type CreateCommandInput } from './create.js';
 import { createCommandClient } from '../client/command-client.js';
 import { emit } from '../output/runtime.js';
@@ -73,13 +73,14 @@ export function registerCardCommands(
     .option('--tag-ids <tagRemIds...>', 'Exact tag Rem IDs to add')
     .addHelpText('after', helpText)
     .action(async (opts) => {
+      const tagRemIds = validateTagIdOptions(opts.tagIds);
       const payload: CreateCommandInput = {
         content: prepareCardMarkdown(opts.content as string),
       };
       if (opts.sourceUrl) payload.sourceUrl = opts.sourceUrl;
       if (opts.title) payload.title = opts.title;
       if (opts.parentId) payload.parentId = opts.parentId;
-      if (opts.tagIds && opts.tagIds.length > 0) payload.tagRemIds = opts.tagIds;
+      if (tagRemIds && tagRemIds.length > 0) payload.tagRemIds = tagRemIds;
       await executeCreate(program, payload, 'create_card');
     });
 
