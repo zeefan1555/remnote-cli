@@ -267,6 +267,8 @@ describe('RemAdapter', () => {
     });
 
     it('should add custom tag Rem IDs without name lookup', async () => {
+      plugin.addTestRem('tag-rem-id-1', 'Tag 1');
+      plugin.addTestRem('tag-rem-id-2', 'Tag 2');
       const result = await adapter.createNote({
         title: 'Tagged Note',
         tagRemIds: ['tag-rem-id-1', 'tag-rem-id-2'],
@@ -291,6 +293,7 @@ describe('RemAdapter', () => {
     });
 
     it('should add auto-tag Rem ID when enabled', async () => {
+      plugin.addTestRem('auto-tag-rem-id', 'Auto Tag');
       adapter.updateSettings({ autoTagEnabled: true, autoTagRemId: 'auto-tag-rem-id' });
 
       const result = await adapter.createNote({
@@ -514,6 +517,7 @@ describe('RemAdapter', () => {
     });
 
     it('should apply tags only to root when title exists', async () => {
+      plugin.addTestRem('tag_id_1', 'Tag 1');
       const result = await adapter.createNote({
         title: 'Tagged Root',
         content: '- Child 1\n- Child 2',
@@ -533,6 +537,7 @@ describe('RemAdapter', () => {
     });
 
     it('should apply tags only to top-level rems when title is missing', async () => {
+      plugin.addTestRem('tag_id_2', 'Tag 2');
       // Setup mock: top-level rems have parentId = '' (root)
       const top1 = plugin.addTestRem('top1', 'Top 1');
       const top2 = plugin.addTestRem('top2', 'Top 2');
@@ -866,6 +871,7 @@ describe('RemAdapter', () => {
     });
 
     it('should tag top-level journal Rems by exact Rem ID', async () => {
+      plugin.addTestRem('journal-tag-rem-id', 'Journal Tag');
       const result = await adapter.appendJournal({
         content: 'Top entry\n  - Nested entry',
         timestamp: false,
@@ -896,6 +902,7 @@ describe('RemAdapter', () => {
     });
 
     it('should tag the journal wrapper Rem by exact Rem ID when prefix creates one', async () => {
+      plugin.addTestRem('journal-wrapper-tag-rem-id', 'Journal Wrapper Tag');
       adapter.updateSettings({ journalPrefix: '[AI]' });
 
       const result = await adapter.appendJournal({
@@ -3711,7 +3718,8 @@ describe('RemAdapter', () => {
   });
 
   describe('Tag management', () => {
-    it('should apply exact tag Rem IDs without creating tag Rems', async () => {
+    it('should apply existing exact tag Rem IDs without resolving by name', async () => {
+      plugin.addTestRem('brand-new-tag-rem-id', 'Existing Tag');
       const result = await adapter.createNote({
         title: 'Exact tag test',
         tagRemIds: ['brand-new-tag-rem-id'],
@@ -3724,6 +3732,7 @@ describe('RemAdapter', () => {
     });
 
     it('should apply existing tag Rem IDs directly', async () => {
+      plugin.addTestRem('existing_tag', 'Existing Tag');
       const result = await adapter.createNote({
         title: 'Reuse tag ID test',
         tagRemIds: ['existing_tag'],

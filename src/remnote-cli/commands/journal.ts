@@ -3,7 +3,7 @@ import { Command } from 'commander';
 import { createCommandClient } from '../client/command-client.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { resolveJournalContent } from './content-input.js';
-import { checkPayloadForFlags, validateNotFlag } from './arg-utils.js';
+import { checkPayloadForFlags, validateNotFlag, validateTagIdOptions } from './arg-utils.js';
 import type { CommandCatalog } from '../spec/command-spec.js';
 
 export function registerJournalCommand(
@@ -28,6 +28,7 @@ export function registerJournalCommand(
     .option('--tag-ids <tagRemIds...>', 'Exact tag Rem IDs to add')
     .option('--no-timestamp', 'Omit timestamp prefix')
     .action(async (positionalContent: string | undefined, opts) => {
+      const tagRemIds = validateTagIdOptions(opts.tagIds);
       const globalOpts = program.opts();
       const format: OutputFormat = globalOpts.text ? 'text' : 'json';
       const client = createCommandClient(program);
@@ -46,7 +47,7 @@ export function registerJournalCommand(
           content,
           timestamp: opts.timestamp !== false,
         };
-        if (opts.tagIds && opts.tagIds.length > 0) payload.tagRemIds = opts.tagIds;
+        if (tagRemIds && tagRemIds.length > 0) payload.tagRemIds = tagRemIds;
 
         const result = await client.execute('append_journal', payload);
         emit(

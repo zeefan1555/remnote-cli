@@ -166,6 +166,15 @@ describe('CreateNoteSchema', () => {
     expect(() => CreateNoteSchema.parse({ title: 'Test', tagRemIds: 'not-array' })).toThrow();
   });
 
+  it.each(['tag-1,tag-2', 'tag-1 tag-2', ''])(
+    'should reject malformed create tagRemIds: %j',
+    (tagRemId) => {
+      expect(() => CreateNoteSchema.parse({ title: 'Test', tagRemIds: [tagRemId] })).toThrow(
+        'Tag Rem IDs must be separate space-separated values'
+      );
+    }
+  );
+
   it('should reject old name-based tags field', () => {
     expect(() => CreateNoteSchema.parse({ title: 'Test', tags: ['tag-name'] })).toThrow();
   });
@@ -740,6 +749,15 @@ describe('AppendJournalSchema', () => {
     });
     expect(result.tagRemIds).toEqual(['tag-rem-id-1']);
   });
+
+  it.each(['tag-1,tag-2', 'tag-1 tag-2', ''])(
+    'should reject malformed journal tagRemIds: %j',
+    (tagRemId) => {
+      expect(() => AppendJournalSchema.parse({ content: 'Test', tagRemIds: [tagRemId] })).toThrow(
+        'Tag Rem IDs must be separate space-separated values'
+      );
+    }
+  );
 
   it('should accept exact reference tokens in journal content', () => {
     const result = AppendJournalSchema.parse({ content: 'Journal [[id:target-rem-id]]' });

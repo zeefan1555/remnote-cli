@@ -2914,6 +2914,23 @@ export class RemAdapter {
     return value;
   }
 
+  private parseTagRemIds(value: unknown): string[] {
+    const tagRemIds = this.optionalStringArray(value, 'tagRemIds');
+    const invalidTagIds = tagRemIds.filter((tagRemId) => !tagRemId || /[,\s]/.test(tagRemId));
+    if (invalidTagIds.length > 0) {
+      throw new CliFailure(
+        'usage',
+        'invalid_tag_ids',
+        `Invalid tagRemIds: ${invalidTagIds.map((value) => JSON.stringify(value)).join(', ')}. Pass multiple IDs as separate values, for example --tag-ids <id1> <id2>; do not join them with commas or include whitespace.`,
+        {
+          hint: 'Use --tag-ids <id1> <id2>; do not join IDs with commas or include whitespace.',
+          details: { invalidTagIds },
+        }
+      );
+    }
+    return tagRemIds;
+  }
+
   private normalizeAliasText(value: string): string {
     return value.trim().replace(/\s+/g, ' ');
   }
@@ -2971,10 +2988,100 @@ export class RemAdapter {
     tagRemIds: string[],
     beforeMutation?: () => void
   ): Promise<void> {
-    for (const tagRemId of tagRemIds) {
+    const uniqueTagRemIds = [...new Set(tagRemIds)];
+    for (const tagRemId of uniqueTagRemIds) {
       this.assertWriteEnabled(beforeMutation);
-      await rem.addTag(tagRemId);
+      try {
+        await rem.addTag(tagRemId);
+      } catch (cause) {
+        throw new CliFailure(
+          'unknown_outcome',
+          'tag_add_failed',
+          `Failed to add tag Rem ID ${tagRemId} to Rem ${rem._id}; inspect the target before retrying.`,
+          {
+            retryable: false,
+            details: { remId: rem._id, failedTagIds: [tagRemId] },
+            cause,
+          }
+        );
+      }
     }
+
+    let attachedTagIds: Set<string>;
+    try {
+      const written = await this.plugin.rem.findOne(rem._id);
+      if (!written || written._id !== rem._id) {
+        throw new Error(`Rem ${rem._id} disappeared after tag write`);
+      }
+      const tagRems = await written.getTagRems();
+      if (!Array.isArray(tagRems)) {
+        throw new Error(`getTagRems() returned a non-array for Rem ${rem._id}`);
+      }
+      attachedTagIds = new Set(
+        tagRems.flatMap((tagRem) => (typeof tagRem?._id === 'string' ? [tagRem._id] : []))
+      );
+    } catch (cause) {
+      throw new CliFailure(
+        'unknown_outcome',
+        'tag_add_unverified',
+        `Tag write verification failed for Rem ${rem._id}; failed tag Rem IDs: ${uniqueTagRemIds.join(', ')}`,
+        {
+          retryable: false,
+          details: { remId: rem._id, failedTagIds: uniqueTagRemIds },
+          cause,
+        }
+      );
+    }
+
+    const missingTagIds = uniqueTagRemIds.filter((tagRemId) => !attachedTagIds.has(tagRemId));
+    if (missingTagIds.length > 0) {
+      throw new CliFailure(
+        'unknown_outcome',
+        'tag_add_unverified',
+        `Tag write verification failed for Rem ${rem._id}; missing tag Rem IDs: ${missingTagIds.join(', ')}`,
+        {
+          retryable: false,
+          details: { remId: rem._id, failedTagIds: missingTagIds },
+        }
+      );
+    }
+  }
+
+  private async validateTagRemIds(tagRemIds: string[]): Promise<void> {
+    if (tagRemIds.length === 0) return;
+
+    const missingTagIds: string[] = [];
+    const unresolvedTagIds: string[] = [];
+    for (const tagRemId of new Set(tagRemIds)) {
+      try {
+        const tagRem = await this.plugin.rem.findOne(tagRemId);
+        if (!tagRem || tagRem._id !== tagRemId) missingTagIds.push(tagRemId);
+      } catch {
+        unresolvedTagIds.push(tagRemId);
+      }
+    }
+
+    const failedTagIds = [...new Set([...missingTagIds, ...unresolvedTagIds])];
+    if (failedTagIds.length === 0) return;
+
+    if (unresolvedTagIds.length > 0) {
+      throw new CliFailure(
+        'unavailable',
+        'tag_ids_unresolved',
+        `Could not resolve tag Rem IDs in the target knowledge base: ${failedTagIds.join(', ')}`,
+        {
+          retryable: true,
+          details: { failedTagIds, missingTagIds, unresolvedTagIds },
+        }
+      );
+    }
+
+    throw new CliFailure(
+      'not_found',
+      'tag_ids_not_found',
+      `Tag Rem IDs not found in the target knowledge base: ${failedTagIds.join(', ')}`,
+      { retryable: true, details: { failedTagIds, missingTagIds } }
+    );
   }
 
   private sdkSupportsDocumentStatus(rem: PluginRem): boolean {
@@ -3008,6 +3115,7 @@ export class RemAdapter {
       return;
     }
 
+    const targetRems: PluginRem[] = [];
     for (const rem of rems) {
       const parentOfRem = await this.getParentRem(rem);
       if (
@@ -3015,8 +3123,20 @@ export class RemAdapter {
         (parentOfRem && parentOfRem._id === parentId) ||
         (!parentOfRem && parentId === '')
       ) {
-        await this.addTagRemIdsToRem(rem, tagRemIds, beforeMutation);
+        targetRems.push(rem);
       }
+    }
+    if (targetRems.length === 0) {
+      const failedTagIds = [...new Set(tagRemIds)];
+      throw new CliFailure(
+        'unknown_outcome',
+        'tag_target_missing',
+        `No created top-level Rem was found for tag Rem IDs: ${failedTagIds.join(', ')}`,
+        { retryable: false, details: { failedTagIds } }
+      );
+    }
+    for (const targetRem of targetRems) {
+      await this.addTagRemIdsToRem(targetRem, tagRemIds, beforeMutation);
     }
   }
 
@@ -3140,11 +3260,64 @@ export class RemAdapter {
       .join('\n');
   }
 
-  private prepareCardContent(content: string): PreparedCardContent {
+  private createCardTokenPrefix(content: string): string {
     let prefix: string;
     do {
       prefix = 'REMNOTECARDSEPARATOR' + randomUUID().replaceAll('-', '');
     } while (content.includes(prefix));
+    return prefix;
+  }
+
+  private protectCardLiteralText(
+    text: string,
+    prefix: string,
+    literalTokens: CardLiteralToken[]
+  ): string {
+    return text.replace(/::|[<>=]|→/g, (literal) => {
+      const token = `${prefix}LITERAL${literalTokens.length}X`;
+      literalTokens.push({ token, text: literal });
+      return token;
+    });
+  }
+
+  private replaceCardLiteralTokensInRichText(
+    richText: RichTextInterface,
+    literalTokens: CardLiteralToken[]
+  ): RichTextInterface {
+    if (literalTokens.length === 0) return richText;
+    const replaceText = (value: string): string => {
+      let result = value;
+      for (const literalToken of literalTokens) {
+        result = result.split(literalToken.token).join(literalToken.text);
+      }
+      return result;
+    };
+
+    return richText.map((element) => {
+      if (typeof element === 'string') return replaceText(element);
+      if (element && typeof element === 'object' && 'text' in element) {
+        const text = (element as { text?: unknown }).text;
+        if (typeof text === 'string') {
+          return { ...element, text: replaceText(text) } as RichTextInterface[number];
+        }
+      }
+      return element;
+    }) as RichTextInterface;
+  }
+
+  private async parseCardTextWithLiteralProtection(content: string): Promise<RichTextInterface> {
+    const literalTokens: CardLiteralToken[] = [];
+    const protectedContent = this.protectCardLiteralText(
+      content,
+      this.createCardTokenPrefix(content),
+      literalTokens
+    );
+    const parsed = await this.parseMarkdownWithIdReferenceTokens(protectedContent);
+    return this.replaceCardLiteralTokensInRichText(parsed, literalTokens);
+  }
+
+  private prepareCardContent(content: string): PreparedCardContent {
+    const prefix = this.createCardTokenPrefix(content);
     const lines = content.split('\n');
     const separatorTokens: string[] = [];
     const literalTokens: CardLiteralToken[] = [];
@@ -3178,11 +3351,7 @@ export class RemAdapter {
           headingTokens.push({ token, fontSize: `H${level}` as 'H1' | 'H2' | 'H3' });
           lines[index] = `${heading[1]}${token}${text}`;
         }
-        lines[index] = lines[index].replace(/::|[<>=]|→/g, (text) => {
-          const token = `${prefix}LITERAL${literalTokens.length}X`;
-          literalTokens.push({ token, text });
-          return token;
-        });
+        lines[index] = this.protectCardLiteralText(lines[index], prefix, literalTokens);
       }
       if (
         inMultilineCard &&
@@ -3220,10 +3389,7 @@ export class RemAdapter {
     for (const [index, remTokens] of tokensByIndex) {
       const original = createdRems[index];
       if (!original) throw new Error('Created literal card token owner is missing');
-      let text = original.text ?? [];
-      for (const token of remTokens) {
-        text = await this.plugin.richText.replaceAllRichText(text, [token.token], [token.text]);
-      }
+      const text = this.replaceCardLiteralTokensInRichText(original.text ?? [], remTokens);
       this.assertWriteEnabled(beforeMutation);
       await original.setText(text);
       const updated = await this.plugin.rem.findOne(original._id);
@@ -4199,7 +4365,7 @@ export class RemAdapter {
         : this.requireBoolean(params.asDocument, 'asDocument');
     const aliases = this.parseAliases(params.aliases, 'aliases');
 
-    const tagRemIds = [...this.optionalStringArray(params.tagRemIds, 'tagRemIds')];
+    const tagRemIds = [...this.parseTagRemIds(params.tagRemIds)];
     if (this.settings.autoTagEnabled && this.settings.autoTagRemId) {
       if (!tagRemIds.includes(this.settings.autoTagRemId)) {
         tagRemIds.push(this.settings.autoTagRemId);
@@ -4216,6 +4382,7 @@ export class RemAdapter {
     if (aliases.length > 0 && !title) {
       throw new Error('aliases requires title so the alias target is unambiguous');
     }
+    await this.validateTagRemIds(tagRemIds);
 
     const preparedTitle = title ? await this.prepareMarkdownIdReferenceTokens(title) : undefined;
 
@@ -4363,7 +4530,7 @@ export class RemAdapter {
     }
 
     const content = this.requireString(params.content, 'content');
-    const tagRemIds = this.optionalStringArray(params.tagRemIds, 'tagRemIds');
+    const tagRemIds = this.parseTagRemIds(params.tagRemIds);
 
     const today = new Date();
     // Build the content with optional timestamp
@@ -4383,6 +4550,7 @@ export class RemAdapter {
     if (!normalizedContent) {
       throw new Error('Journal content is empty');
     }
+    await this.validateTagRemIds(tagRemIds);
 
     const shouldCreateJournalRoot =
       prefixToCreate !== '' && normalizedContent.split('\n').length > 2;
@@ -4926,11 +5094,20 @@ export class RemAdapter {
     cardRemId?: string
   ): Promise<TextUpdateReceipt> {
     this.assertWriteEnabled();
-    const desired = await this.parseMarkdownWithIdReferenceTokens(content);
-    const desiredHash = await contentHash(desired);
     const rem = await this.plugin.rem.findOne(remId);
     if (!rem) throw new CliFailure('not_found', 'rem_not_found', `Note not found: ${remId}`);
     if (rem._id !== remId) throw new Error('SDK returned a different target Rem');
+    const [parent, children, isCardItem, ownCards] = await Promise.all([
+      rem.getParentRem(),
+      rem.getChildrenRem(),
+      rem.isCardItem(),
+      rem.getCards(),
+    ]);
+    const protectCardLiterals = cardRemId !== undefined || isCardItem || ownCards.length > 0;
+    const desired = protectCardLiterals
+      ? await this.parseCardTextWithLiteralProtection(content)
+      : await this.parseMarkdownWithIdReferenceTokens(content);
+    const desiredHash = await contentHash(desired);
     const beforeTextHash = await contentHash(rem.text);
     if (beforeTextHash !== expectedTextHash)
       throw new CliFailure(
@@ -4938,12 +5115,6 @@ export class RemAdapter {
         'text_hash_mismatch',
         `Text changed for ${remId}; inspect before retrying`
       );
-    const [parent, children, isCardItem, ownCards] = await Promise.all([
-      rem.getParentRem(),
-      rem.getChildrenRem(),
-      rem.isCardItem(),
-      rem.getCards(),
-    ]);
     const parentRemId = parent?._id ?? null;
     const childrenRemIds = children.map((child) => child._id);
     if (cardRemId !== undefined && parentRemId !== cardRemId)

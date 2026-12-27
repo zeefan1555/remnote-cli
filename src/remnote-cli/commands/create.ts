@@ -3,7 +3,7 @@ import { Command } from 'commander';
 import { createCommandClient } from '../client/command-client.js';
 import { formatResult, type OutputFormat } from '../output/formatter.js';
 import { resolveOptionalInlineOrFileContent } from './content-input.js';
-import { checkPayloadForFlags, validateNotFlag } from './arg-utils.js';
+import { checkPayloadForFlags, validateNotFlag, validateTagIdOptions } from './arg-utils.js';
 import type { CommandCatalog } from '../spec/command-spec.js';
 
 export interface CreateCommandInput extends Record<string, unknown> {
@@ -73,6 +73,7 @@ export function registerCreateCommand(
       '\nTo create review cards with RemNote card text syntax, run:\n  remnote-cli card create --help'
     )
     .action(async (titleArg: string | undefined, opts) => {
+      const tagRemIds = validateTagIdOptions(opts.tagIds);
       const payload: CreateCommandInput = {};
       // Validate shifting flags for positional arguments
       checkPayloadForFlags({ title: titleArg }, subprogram);
@@ -89,7 +90,7 @@ export function registerCreateCommand(
 
       if (content !== undefined) payload.content = content;
       if (opts.parentId) payload.parentId = opts.parentId;
-      if (opts.tagIds && opts.tagIds.length > 0) payload.tagRemIds = opts.tagIds;
+      if (tagRemIds && tagRemIds.length > 0) payload.tagRemIds = tagRemIds;
       if (opts.asDocument) payload.asDocument = true;
       if (opts.aliases && opts.aliases.length > 0) payload.aliases = opts.aliases;
       await executeCreate(program, payload);

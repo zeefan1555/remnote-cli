@@ -35,6 +35,29 @@ async function runCommand(args: string[], result: unknown = { ok: true }): Promi
 }
 
 describe('command bridge action mapping', () => {
+  it.each([
+    ['card', 'create', '--content', '- Question >>>\n  - Answer', '--tag-ids', 'tag-1,tag-2'],
+    ['journal', 'append', '--content', 'Entry', '--tag-ids', 'tag-1,tag-2'],
+    ['rem', 'create', 'Title', '--tag-ids', 'tag-1,tag-2'],
+  ])('rejects comma-joined --tag-ids before any Bridge action: %j', async (...args) => {
+    const executeSpy = vi.spyOn(DirectClient.prototype, 'execute');
+    try {
+      const result = await runCliForTest(args);
+
+      expect(result.exitCode).toBe(EXIT.USAGE);
+      expect(parseFailure(result.stderr)).toMatchObject({
+        type: 'usage',
+        subtype: 'invalid_tag_ids',
+        details: { invalidTagIds: ['tag-1,tag-2'] },
+      });
+      expect(result.stderr).toContain('--tag-ids <id1> <id2>');
+      expect(result.stderr).toContain('do not join them with commas');
+      expect(executeSpy).not.toHaveBeenCalled();
+    } finally {
+      executeSpy.mockRestore();
+    }
+  });
+
   it('reads --content - as stdin for rem update', async () => {
     const read = vi
       .spyOn(contentInput, 'readContentFileOrStdin')

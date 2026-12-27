@@ -71,6 +71,15 @@ const AliasArraySchema = z
     })
   )
   .optional();
+const ExactTagRemIdsSchema = z
+  .array(
+    z.string().refine((value) => !/[,\s]/.test(value) && value.length > 0, {
+      message:
+        'Tag Rem IDs must be separate space-separated values such as --tag-ids <id1> <id2>; do not join them with commas or include whitespace',
+    })
+  )
+  .optional()
+  .describe('Exact tag Rem IDs to apply; pass multiple IDs as separate space-separated arguments');
 
 export const CreateNoteSchema = z
   .object({
@@ -90,7 +99,7 @@ export const CreateNoteSchema = z
       .optional()
       .describe('Attach this native web-link Source to every created card root'),
     parentId: z.string().optional().describe('Parent Rem ID'),
-    tagRemIds: z.array(z.string()).optional().describe('Exact tag Rem IDs to apply'),
+    tagRemIds: ExactTagRemIdsSchema,
     asDocument: z
       .boolean()
       .optional()
@@ -564,7 +573,7 @@ export const AppendJournalSchema = z
         "Content to append to today's daily document; use [[id:<remId>]] for exact Rem references"
       ),
     timestamp: z.boolean().default(true).describe('Include timestamp'),
-    tagRemIds: z.array(z.string()).optional().describe('Exact tag Rem IDs to apply'),
+    tagRemIds: ExactTagRemIdsSchema,
   })
   .strict();
 

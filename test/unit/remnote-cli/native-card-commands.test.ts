@@ -116,6 +116,7 @@ describe('native Rem card commands', () => {
       '--tag-ids',
       'home-topic',
       'term-topic',
+      'third-topic',
       '--kb-id',
       'kb',
     ]);
@@ -125,7 +126,7 @@ describe('native Rem card commands', () => {
         '- Question >>>\n  - Why\n  - Reason\n  -\n  - How\n  - Action\n  -\n  - What\n  - Result\n  -\n  - 来源\n  - Evidence',
       title: 'Card batch',
       parentId: 'daily',
-      tagRemIds: ['home-topic', 'term-topic'],
+      tagRemIds: ['home-topic', 'term-topic', 'third-topic'],
     });
     execute.mockRestore();
   });

@@ -104,6 +104,18 @@ To prevent this:
 2. **Use explicit equality** for potentially empty values: `--title=""`.
 3. `remnote-cli` includes **shifting detection**: if an option value matches a registered global or local flag, the command will fail early with an error message to prevent accidental mis-execution.
 
+### Exact Tag IDs
+
+`rem create`, `card create` and `journal append` accept `--tag-ids <id...>` as
+space-separated variadic arguments. Pass each exact Tag Rem ID separately, for
+example `--tag-ids <id1> <id2> <id3>`. A single comma-joined value or a value
+containing whitespace is rejected before any write.
+
+The CLI resolves every requested ID in the active knowledge base before mutation.
+A missing or unresolvable ID, a failed tag write, or a readback that omits any
+requested association fails closed and lists the affected tag IDs; success is
+reported only after every requested tag is verified on the target Rem.
+
 ## Exit Codes
 
 | Code | Meaning                                 |
@@ -144,7 +156,7 @@ Behavior rules:
 - Content loaded from file/stdin is passed verbatim (no templating/interpolation).
 - Write content from `--content-file` and stdin is capped at 100 KB.
 - If `parent-id` is not provided, the note will be created under the default root rem in the setting.
-- Tag Rem IDs are applied only to the top-level Rems created. Tag names are not accepted.
+- Tag Rem IDs are applied only to the top-level Rems created. Tag names are not accepted; follow the exact tag-ID rules above.
 - `--as-document` requires a title/root Rem and preserves existing native status.
 - `--aliases` requires a title. Values are whitespace-normalized and deduplicated; matches to the primary title are
   ignored while Unicode and case are preserved.
@@ -318,6 +330,8 @@ Behavior rules:
 - One `--content` value may contain multiple cards.
 - Literal `<`, `>`, `=`, `::` and `→` text inside multiline-card answers is
   protected from the native card parser and restored in the same answer Rem.
+- `--tag-ids` follows the exact tag-ID contract above: resolve before writing,
+  fail closed on missing or unverified associations, and list affected IDs.
 - Answer bullets beginning with `#`, `##` or `###` plus a space are flattened
   and styled as H1, H2 or H3. Prefixes are removed after creation; H4-H6 are
   rejected. Tokens such as `#topic` and `C#` remain literal.
@@ -365,6 +379,11 @@ The positional ID is the exact card-generating parent Rem, not a generated CardI
 Question updates preserve the answer subtree. Answer updates require an existing direct
 card-item child. `-` reads UTF-8 stdin. Hash validation and unknown-outcome behavior match
 `rem update --content`.
+
+Literal `<`, `>`, `=`, `::` and `→` text in card questions and answers is protected from
+Markdown parsing and restored before the single native text write. Exact
+`[[id:<remId>]]` references remain native references, and `--expected-text-hash` still
+guards the current raw rich text before any write.
 
 ## card delete
 
@@ -901,6 +920,9 @@ Behavior rules:
 - Content input from `--content`/`--content-file` supports RemNote's native markdown syntax for nested hierarchies. Use `card create` for review cards.
 - Journal content supports `[[id:<remId>]]` for exact inline references to existing Rems.
 - `--tag-ids` applies exact tag Rem IDs to the created journal entry root/top-level Rems. Tag names are not accepted.
+- `--tag-ids` follows the exact tag-ID contract above: comma-joined or
+  whitespace-containing values are rejected before writing, and every ID must
+  resolve, attach and verify or the command fails with the affected IDs.
 - Newly created non-leaf journal Rems are collapsed automatically in today's daily-note context.
 
 Examples:
