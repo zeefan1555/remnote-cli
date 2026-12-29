@@ -8,6 +8,7 @@ import { parseFailure, parseSuccess, runCliForTest } from '../../helpers/run-cli
 describe('native Rem card commands', () => {
   it.each([
     ['card', 'apply', '--plan', '-', '--idempotency-key', 'old-plan'],
+    ['card', 'replace-answers', 'r'],
     ['card', 'review-stats', 'r'],
     ['flashcards', 'apply'],
     ['apply'],
@@ -24,7 +25,7 @@ describe('native Rem card commands', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it.each(['card.apply', 'card.review-stats', 'flashcards', 'task.apply'])(
+  it.each(['card.apply', 'card.replace-answers', 'card.review-stats', 'flashcards', 'task.apply'])(
     'does not discover a removed command schema %s',
     async (path) => {
       const result = await runCliForTest(['schema', path]);
@@ -56,22 +57,20 @@ describe('native Rem card commands', () => {
     }
   });
 
-  it('guides agents through official card text without inventing a card type option', async () => {
+  it('guides agents through human-readable .md and official card text without inventing a card type option', async () => {
     const result = await runCliForTest(['card', 'create', '--help']);
     expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('--file <path>');
+    expect(result.stdout).toContain('--content <text>');
     expect(result.stdout).toContain('Question >>>');
     expect(result.stdout).toMatch(/--content '- Question >>>\n\s+- Why\n\s+- Reason/);
     expect(result.stdout).toContain(
       'Use one empty answer bullet (two spaces followed by a hyphen)'
     );
-    expect(result.stdout).toContain('becomes an empty native answer item');
-    expect(result.stdout).toContain('Literal <, >, =, :: and → text inside multiline-card answers');
-    expect(result.stdout).toContain('Content uses one Markdown contract');
+    expect(result.stdout).toContain('Literal <, >, =, :: and → text inside answers');
     expect(result.stdout).toContain('--source-url <url>');
     expect(result.stdout).toContain('styled as H1, H2 or H3');
     expect(result.stdout).toContain('JSON success data includes cards[]');
-    expect(result.stdout).toContain('instead of matching returned titles');
-    expect(result.stdout).toContain("RemNote's native parser determines");
     expect(result.stdout).toContain('https://help.remnote.com/en/articles/9252072');
     expect(result.stdout).not.toContain("$'");
     expect(result.stdout).not.toContain('--card-type');
@@ -194,12 +193,24 @@ describe('native Rem card commands', () => {
     execute.mockRestore();
   });
 
-  it('requires direct card content before opening a bridge session', async () => {
+  it('requires exactly one of --content or --file before opening a bridge session', async () => {
     const execute = vi.spyOn(DirectClient.prototype, 'execute');
-    const result = await runCliForTest(['card', 'create']);
-    expect(result.exitCode).toBe(EXIT.USAGE);
-    expect(parseFailure(result.stderr)).toMatchObject({
-      subtype: 'commander.missingMandatoryOptionValue',
+    const missing = await runCliForTest(['card', 'create']);
+    expect(missing.exitCode).toBe(EXIT.USAGE);
+    expect(parseFailure(missing.stderr)).toMatchObject({
+      subtype: 'invalid_command_constraints',
+    });
+    const both = await runCliForTest([
+      'card',
+      'create',
+      '--content',
+      '- Q >>>\n  - A',
+      '--file',
+      'card.md',
+    ]);
+    expect(both.exitCode).toBe(EXIT.USAGE);
+    expect(parseFailure(both.stderr)).toMatchObject({
+      subtype: 'invalid_command_constraints',
     });
     expect(execute).not.toHaveBeenCalled();
     execute.mockRestore();

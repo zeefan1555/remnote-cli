@@ -34,6 +34,7 @@ const legacyPaths = new Map([
   ['outline expand', 'rem outline expand'],
   ['card apply', 'card create'],
   ['card review-stats', 'rem inspect'],
+  ['card replace-answers', 'card update'],
   ['flashcards', 'card create'],
   ['flashcards apply', 'card create'],
   ['contract --schema', 'schema <command-path>'],

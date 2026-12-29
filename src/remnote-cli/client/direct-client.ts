@@ -6,7 +6,7 @@ import * as schemas from '../../schemas/remnote-schemas.js';
 import { InspectManySchema, VerifyScopeSchema } from '../../schemas/composite-schemas.js';
 import { InspectStateSchema, PowerupGetSchema } from '../../schemas/state-schemas.js';
 import { resolveManagedImage } from '../../media.js';
-import { Connection } from './connection.js';
+import { Connection, type BridgeIdentity } from './connection.js';
 import { remnoteCliStateHome } from './state-home.js';
 import { verifiedCatalog, type CapabilityResult } from './sdk-capabilities.js';
 import { remoteSdk } from './remote-sdk.js';
@@ -41,6 +41,7 @@ const operations = {
   update_note: ['updateNote', schemas.UpdateNoteSchema],
   update_answer: ['updateAnswer', schemas.UpdateAnswerSchema],
   replace_card_answers: ['replaceCardAnswers', schemas.ReplaceCardAnswersSchema],
+  query_card_markdown: ['queryCardMarkdown', schemas.QueryCardMarkdownSchema],
   set_document_status: ['setDocumentStatus', schemas.SetDocumentStatusSchema],
   insert_children: ['insertChildren', schemas.InsertChildrenSchema],
   move_note: ['moveNote', schemas.MoveNoteSchema],
@@ -66,6 +67,7 @@ const READ_ONLY_ACTIONS = new Set([
   'list_aliases',
   'get_media',
   'list_todos',
+  'query_card_markdown',
 ]);
 const PREVIEWABLE_ACTIONS = new Set([
   'set_outline_collapsed',
@@ -85,6 +87,7 @@ export interface ClientOptions {
 }
 export class DirectClient {
   private connection?: Connection;
+  private identity?: BridgeIdentity;
   private adapter?: RemAdapter;
   private catalog?: CapabilityResult;
   private state?: LocalState;
@@ -104,6 +107,9 @@ export class DirectClient {
   allowsDestructive(): boolean {
     return this.options.allowDestructive === true;
   }
+  knowledgeBaseId(): string | undefined {
+    return this.identity?.knowledgeBaseId;
+  }
   release(): void {
     this.holds = Math.max(0, this.holds - 1);
   }
@@ -115,6 +121,7 @@ export class DirectClient {
     if (this.adapter) return;
     this.connection = new Connection({ knowledgeBaseId: this.options.kbId }, version);
     const identity = await this.connection.open();
+    this.identity = identity;
     const catalog = verifiedCatalog(await this.connection.request('get_sdk_capabilities', {}));
     if (
       catalog.sdkCatalogHash !== identity.sdkCatalogHash ||
