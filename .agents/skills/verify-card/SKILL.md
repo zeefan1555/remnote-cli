@@ -27,12 +27,13 @@ node .agents/skills/verify-remnote-cli/scripts/verify-command-groups.mjs --group
 
 ## 覆盖
 
-本组共 5 个公布条目：
+本组共 6 个公布条目：
 
 - `card`
 - `card create`
 - `card delete`
 - `card query`
+- `card replace-answers`
 - `card update`
 
 脚本还检查根帮助位置、单命令 schema、schema 树、直接子命令 help 和补全候选。

@@ -192,6 +192,73 @@ export function registerCardCommands(
     );
 
   catalog
+    .action(parent, 'replace-answers <card-rem-id>', {
+      description: 'Replace all managed answers of an existing review card from Markdown',
+      constraints: [{ type: 'exactly-one-of', groups: [['content'], ['contentFile']] }],
+      risk: 'destructive',
+      destructiveAuthorization: 'exact-target',
+      bridge: 'required',
+    })
+    .option('--content <text>', 'Markdown card content (human-readable or official card text)')
+    .option('--content-file <path>', 'Read Markdown card content from UTF-8 file ("-" for stdin)')
+    .option('--update-question', 'Also update the card question when present in the Markdown')
+    .option('--expected-text-hash <sha256>', 'Require this exact current card question textHash')
+    .option('--dry-run', 'Preview planned updates/creates/deletes without writing')
+    .addHelpText(
+      'after',
+      [
+        '',
+        'Accepts human-readable Markdown (optional YAML frontmatter, # Question, ## Section,',
+        'paragraphs, lists, ![alt](url) images, [label](remnote://rem/<id>) links, and verbatim',
+        'fenced code blocks) or official RemNote card text (- Question >>> / two-space bullets).',
+        'Reuses existing managed answer Rems in place, marks every answer isCardItem=true,',
+        'preserves CardID, review history, owner callouts, portals, and non-card children,',
+        'and verifies the final state by readback.',
+      ].join('\n')
+    )
+    .action(
+      async (
+        cardRemId: string,
+        opts: {
+          content?: string;
+          contentFile?: string;
+          updateQuestion?: boolean;
+          expectedTextHash?: string;
+          dryRun?: boolean;
+        }
+      ) => {
+        const format: OutputFormat = program.opts().text ? 'text' : 'json';
+        const content =
+          opts.contentFile !== undefined
+            ? await readContentFileOrStdin(opts.contentFile)
+            : (opts.content as string);
+        const client = createCommandClient(program, { allowDestructive: true });
+        try {
+          await inspectCard(client, [cardRemId]);
+          const result = await client.execute('replace_card_answers', {
+            cardId: cardRemId,
+            content,
+            ...(opts.updateQuestion ? { updateQuestion: true } : {}),
+            ...(opts.expectedTextHash !== undefined
+              ? { expectedTextHash: opts.expectedTextHash }
+              : {}),
+            ...(opts.dryRun ? { dryRun: true } : {}),
+          });
+          emit(
+            program,
+            formatResult(result, format, (data) => {
+              const v = data as Record<string, unknown>;
+              const prefix = v.dryRun === true ? 'Preview replace answers' : 'Replaced answers';
+              return `${prefix} for ${String(v.cardRemId)}: updated=${String(v.updatedCount)} unchanged=${String(v.unchangedCount)} created=${String(v.createdCount)} deleted=${String(v.deletedCount)} protected=${Array.isArray(v.preservedProtectedIds) ? v.preservedProtectedIds.length : 0}`;
+            })
+          );
+        } finally {
+          await client.close();
+        }
+      }
+    );
+
+  catalog
     .action(parent, 'query <card-rem-id...>', {
       description: 'Read native card facts and answer children by exact Rem ID',
       risk: 'read',

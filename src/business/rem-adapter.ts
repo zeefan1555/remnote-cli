@@ -36,6 +36,11 @@ import { snapshotCardIdentity, type InspectedRawCard } from './card-identity.js'
 import { CliFailure } from '../remnote-cli/output/errors.js';
 import type { ReadSession } from '../remnote-cli/client/session.js';
 import { CardInputError, prepareCardMarkdown } from './card-input.js';
+import {
+  normalizeRemNoteLinks,
+  parseReplaceAnswersMarkdown,
+  type ParsedCardAnswerItem,
+} from './card-markdown.js';
 
 export type ContentMode = 'none' | 'markdown' | 'structured';
 export type SearchByTagResultMode = 'context' | 'tagged';
@@ -264,6 +269,33 @@ export interface UpdateAnswerParams {
   cardId: string;
   content: string;
   expectedTextHash: string;
+}
+
+export interface ReplaceCardAnswersParams {
+  cardId: string;
+  content: string;
+  updateQuestion?: boolean;
+  expectedTextHash?: string;
+  dryRun?: boolean;
+}
+
+export interface ReplaceCardAnswersReceipt {
+  status: 'preview' | 'verified';
+  dryRun: boolean;
+  cardRemId: string;
+  cardIds: string[];
+  rawCards: InspectedRawCard[];
+  questionUpdated: boolean;
+  beforeQuestionHash: string;
+  questionHash: string;
+  managedBeforeCount: number;
+  desiredCount: number;
+  updatedCount: number;
+  unchangedCount: number;
+  createdCount: number;
+  deletedCount: number;
+  answerRemIds: string[];
+  preservedProtectedIds: string[];
 }
 
 export interface TextUpdateReceipt {
@@ -5085,6 +5117,285 @@ export class RemAdapter {
 
   async updateAnswer(params: UpdateAnswerParams): Promise<TextUpdateReceipt> {
     return this.updateOwnText(params.remId, params.content, params.expectedTextHash, params.cardId);
+  }
+
+  async replaceCardAnswers(params: ReplaceCardAnswersParams): Promise<ReplaceCardAnswersReceipt> {
+    const dryRun = params.dryRun === true;
+    if (!dryRun) this.assertWriteEnabled();
+
+    let parsed;
+    try {
+      parsed = parseReplaceAnswersMarkdown(params.content);
+    } catch (error) {
+      if (error instanceof CardInputError) {
+        throw new CliFailure('usage', 'invalid_card_markdown', error.message);
+      }
+      throw error;
+    }
+
+    if (params.updateQuestion && parsed.question === undefined) {
+      throw new CliFailure(
+        'usage',
+        'missing_card_question',
+        '--update-question requires a top-level # Question heading or - Question >>> line in the Markdown'
+      );
+    }
+
+    const root = await this.plugin.rem.findOne(params.cardId);
+    if (!root) {
+      throw new CliFailure('not_found', 'rem_not_found', `Card root not found: ${params.cardId}`);
+    }
+    if (root._id !== params.cardId) {
+      throw new Error('SDK returned a different target Rem');
+    }
+
+    const [cards, children] = await Promise.all([root.getCards(), root.getChildrenRem()]);
+    if (cards.length === 0) {
+      throw new CliFailure(
+        'conflict',
+        'not_a_card',
+        `Rem ${params.cardId} does not generate a native card`
+      );
+    }
+
+    const beforeQuestionHash = await contentHash(root.text);
+    if (params.expectedTextHash !== undefined && beforeQuestionHash !== params.expectedTextHash) {
+      throw new CliFailure(
+        'conflict',
+        'text_hash_mismatch',
+        `Card question text changed for ${params.cardId}; inspect before retrying`
+      );
+    }
+
+    const beforeCards = cards.map((card) => snapshotCardIdentity(card, root._id));
+    const beforeCardHash = await contentHash(beforeCards);
+
+    // Classify direct children into protected (owner callouts, portals, non-card items) vs managed.
+    const protectedIds = new Set<string>();
+    const protectedList: string[] = [];
+    const managedRems: PluginRem[] = [];
+    let afterCallout = false;
+    let leadingProtectedCount = 0;
+    let sawManaged = false;
+
+    for (const child of children) {
+      const [isCallout, isSearchPortal, isCardItem] = await Promise.all([
+        child.hasPowerup(BuiltInPowerupCodes.Callout),
+        child.hasPowerup(BuiltInPowerupCodes.SearchPortal),
+        child.isCardItem(),
+      ]);
+      const isPortal = child.type === RemType.PORTAL || isSearchPortal;
+      if (isCallout || isPortal || !isCardItem) {
+        protectedIds.add(child._id);
+        protectedList.push(child._id);
+        afterCallout = isCallout;
+        if (!sawManaged) leadingProtectedCount += 1;
+        continue;
+      }
+      const visible = (await this.extractText(child.text)).trim();
+      if (afterCallout && visible === '') {
+        protectedIds.add(child._id);
+        protectedList.push(child._id);
+        afterCallout = false;
+        if (!sawManaged) leadingProtectedCount += 1;
+        continue;
+      }
+      afterCallout = false;
+      sawManaged = true;
+      managedRems.push(child);
+    }
+
+    const desiredRichTexts: RichTextInterface[] = [];
+    for (const item of parsed.answers) {
+      desiredRichTexts.push(await this.buildAnswerRichText(item));
+    }
+    const desiredHashes = await Promise.all(desiredRichTexts.map((rt) => contentHash(rt)));
+
+    let desiredQuestionRichText: RichTextInterface | undefined;
+    let desiredQuestionHash = beforeQuestionHash;
+    if (params.updateQuestion && parsed.question !== undefined) {
+      desiredQuestionRichText = await this.parseCardTextWithLiteralProtection(
+        normalizeRemNoteLinks(parsed.question)
+      );
+      desiredQuestionHash = await contentHash(desiredQuestionRichText);
+    }
+    const questionWillUpdate =
+      desiredQuestionRichText !== undefined && desiredQuestionHash !== beforeQuestionHash;
+
+    const overlap = Math.min(managedRems.length, desiredRichTexts.length);
+    const reuseChecks = await Promise.all(
+      managedRems.slice(0, overlap).map(async (rem, idx) => ({
+        rem,
+        same: (await contentHash(rem.text)) === desiredHashes[idx],
+      }))
+    );
+    const willUnchange = reuseChecks.filter((entry) => entry.same).length;
+    const willUpdate = overlap - willUnchange;
+    const willCreate = Math.max(0, desiredRichTexts.length - managedRems.length);
+    const excessManaged = managedRems.slice(desiredRichTexts.length);
+    const willDelete = excessManaged.length;
+
+    // Refuse before any write if an excess managed answer unexpectedly has nested children.
+    for (const excess of excessManaged) {
+      const nested = await excess.getChildrenRem();
+      if (nested.length > 0) {
+        throw new CliFailure(
+          'conflict',
+          'managed_answer_has_children',
+          `Excess answer Rem ${excess._id} has ${nested.length} nested child(ren); refusing to delete automatically`
+        );
+      }
+    }
+
+    if (dryRun) {
+      return {
+        status: 'preview',
+        dryRun: true,
+        cardRemId: root._id,
+        cardIds: beforeCards.map((c) => c.id),
+        rawCards: beforeCards,
+        questionUpdated: questionWillUpdate,
+        beforeQuestionHash,
+        questionHash: desiredQuestionHash,
+        managedBeforeCount: managedRems.length,
+        desiredCount: desiredRichTexts.length,
+        updatedCount: willUpdate,
+        unchangedCount: willUnchange,
+        createdCount: willCreate,
+        deletedCount: willDelete,
+        answerRemIds: managedRems.slice(0, overlap).map((r) => r._id),
+        preservedProtectedIds: protectedList,
+      };
+    }
+
+    if (willDelete > 0 && !this.settings.acceptReplaceOperation) {
+      throw new CliFailure(
+        'conflict',
+        'destructive_not_enabled',
+        'Removing excess answers requires destructive permission'
+      );
+    }
+
+    // 1. Update overlapping managed answer Rems in place.
+    const finalAnswerIds: string[] = [];
+    for (let i = 0; i < overlap; i++) {
+      const entry = reuseChecks[i];
+      if (!entry.same) {
+        this.assertWriteEnabled();
+        await entry.rem.setText(desiredRichTexts[i]);
+        await entry.rem.setIsCardItem(true);
+      }
+      finalAnswerIds.push(entry.rem._id);
+    }
+
+    // 2. Append any additional answer Rems right after the last managed Rem (before trailing portals).
+    if (willCreate > 0) {
+      let insertPosition: number;
+      if (overlap > 0) {
+        const currentChildren = await root.getChildrenRem();
+        const lastManagedIndex = currentChildren.findIndex(
+          (c) => c._id === managedRems[overlap - 1]._id
+        );
+        insertPosition =
+          lastManagedIndex >= 0 ? lastManagedIndex + 1 : leadingProtectedCount + overlap;
+      } else {
+        insertPosition = leadingProtectedCount;
+      }
+      for (let i = overlap; i < desiredRichTexts.length; i++) {
+        this.assertWriteEnabled();
+        const created = await this.plugin.rem.createRem();
+        if (!created) throw new Error('SDK createRem returned undefined');
+        await created.setParent(root, insertPosition);
+        // Set isCardItem=true before writing text so no non-card-item window appears in UI.
+        await created.setIsCardItem(true);
+        await created.setText(desiredRichTexts[i]);
+        finalAnswerIds.push(created._id);
+        insertPosition += 1;
+      }
+    }
+
+    // 3. Remove excess old managed answer Rems in reverse order (only after new answers exist).
+    for (let i = excessManaged.length - 1; i >= 0; i--) {
+      this.assertWriteEnabled();
+      await excessManaged[i].remove();
+    }
+
+    // 4. Optionally update card question text while keeping CardID and history intact.
+    if (questionWillUpdate && desiredQuestionRichText !== undefined) {
+      this.assertWriteEnabled();
+      await root.setText(desiredQuestionRichText);
+    }
+
+    // 5. Independent post-write verification.
+    const afterRoot = await this.plugin.rem.findOne(params.cardId);
+    if (!afterRoot || afterRoot._id !== params.cardId) {
+      throw new Error('Card root disappeared after replaceCardAnswers');
+    }
+    const [afterQuestionHash, afterCardsRaw, afterChildren] = await Promise.all([
+      contentHash(afterRoot.text),
+      afterRoot.getCards(),
+      afterRoot.getChildrenRem(),
+    ]);
+    const afterCards = afterCardsRaw.map((card) => snapshotCardIdentity(card, afterRoot._id));
+    if ((await contentHash(afterCards)) !== beforeCardHash) {
+      throw new Error(
+        'Card identity, scheduling, or review history changed during replace-answers'
+      );
+    }
+    if (afterQuestionHash !== desiredQuestionHash) {
+      throw new Error('Card question text hash did not match expected value after replace-answers');
+    }
+    const afterChildIds = new Set(afterChildren.map((c) => c._id));
+    for (const protectedId of protectedList) {
+      if (!afterChildIds.has(protectedId)) {
+        throw new Error(`Protected child ${protectedId} missing after replace-answers`);
+      }
+    }
+    const afterManaged = afterChildren.filter((c) => !protectedIds.has(c._id));
+    if (afterManaged.length !== desiredRichTexts.length) {
+      throw new Error(
+        `Expected ${desiredRichTexts.length} managed answers after replace-answers, found ${afterManaged.length}`
+      );
+    }
+    for (let i = 0; i < afterManaged.length; i++) {
+      const child = afterManaged[i];
+      const [childHash, childIsCard] = await Promise.all([
+        contentHash(child.text),
+        child.isCardItem(),
+      ]);
+      if (!childIsCard || childHash !== desiredHashes[i]) {
+        throw new Error(`Managed answer ${child._id} failed post-write verification at index ${i}`);
+      }
+    }
+
+    return {
+      status: 'verified',
+      dryRun: false,
+      cardRemId: afterRoot._id,
+      cardIds: afterCards.map((c) => c.id),
+      rawCards: afterCards,
+      questionUpdated: questionWillUpdate,
+      beforeQuestionHash,
+      questionHash: afterQuestionHash,
+      managedBeforeCount: managedRems.length,
+      desiredCount: desiredRichTexts.length,
+      updatedCount: willUpdate,
+      unchangedCount: willUnchange,
+      createdCount: willCreate,
+      deletedCount: willDelete,
+      answerRemIds: afterManaged.map((c) => c._id),
+      preservedProtectedIds: protectedList,
+    };
+  }
+
+  private async buildAnswerRichText(item: ParsedCardAnswerItem): Promise<RichTextInterface> {
+    if (item.kind === 'empty') return [];
+    if (item.kind === 'code') {
+      const codeEl: Record<string, unknown> = { i: 'm', code: true, text: item.text };
+      if (item.language) codeEl.language = item.language;
+      return [codeEl as unknown as RichTextInterface[number], '\n'];
+    }
+    return this.parseCardTextWithLiteralProtection(normalizeRemNoteLinks(item.text));
   }
 
   private async updateOwnText(

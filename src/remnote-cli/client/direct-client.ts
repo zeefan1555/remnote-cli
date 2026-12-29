@@ -40,6 +40,7 @@ const operations = {
   update_todo: ['updateTodo', schemas.UpdateTodoSchema],
   update_note: ['updateNote', schemas.UpdateNoteSchema],
   update_answer: ['updateAnswer', schemas.UpdateAnswerSchema],
+  replace_card_answers: ['replaceCardAnswers', schemas.ReplaceCardAnswersSchema],
   set_document_status: ['setDocumentStatus', schemas.SetDocumentStatusSchema],
   insert_children: ['insertChildren', schemas.InsertChildrenSchema],
   move_note: ['moveNote', schemas.MoveNoteSchema],
@@ -73,6 +74,7 @@ const PREVIEWABLE_ACTIONS = new Set([
   'set_document_status',
   'delete_rem',
   'delete_tag',
+  'replace_card_answers',
 ]);
 export interface ClientOptions {
   kbId?: string;

@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.49] - 2026-12-29
+
+### Added
+
+- Add `remnote-cli card replace-answers <card-rem-id>` to replace all managed
+  answers of an existing review card in place from a Markdown file or stdin.
+  Supports human-readable Markdown (optional YAML frontmatter, `# Question`,
+  `## Section` headings, paragraphs, lists, `[label](remnote://rem/<id>)` native
+  links, `![alt](url)` images, and verbatim fenced code blocks) as well as
+  official card Markdown. Reuses managed answer Rems in place, marks every answer
+  `isCardItem=true`, preserves CardID, review history, owner callouts, portals,
+  and non-card children, supports `--update-question`, `--expected-text-hash`,
+  and `--dry-run`, and verifies the final state by readback.
+
 ## [0.1.48] - 2026-12-27
 
 ### Fixed
