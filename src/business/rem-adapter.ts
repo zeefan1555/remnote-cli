@@ -3824,15 +3824,6 @@ export class RemAdapter {
     return { ...created, ...(kbId ? { kbId } : {}), cards };
   }
 
-  private sanitizeCardSeed(text: string, fallback: string): string {
-    const cleaned = text
-      .replace(/[\r\n<>:=→]/g, ' ')
-      .replace(/^[#\-*\s]+/, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return cleaned || fallback;
-  }
-
   private async getCurrentKnowledgeBaseId(): Promise<string | undefined> {
     try {
       const kbData = await this.plugin.kb?.getCurrentKnowledgeBaseData?.();
@@ -3897,11 +3888,7 @@ export class RemAdapter {
       desiredAnswerRichTexts.map((rt) => contentHash(rt))
     );
 
-    const questionSeed = this.sanitizeCardSeed(parsed.question, 'Card');
-    const firstItem = parsed.answers[0];
-    const firstAnswerSeed =
-      firstItem.kind === 'text' ? this.sanitizeCardSeed(firstItem.text, 'Item') : 'Item';
-    const seedMarkdown = `- ${questionSeed} >>>\n  - ${firstAnswerSeed}`;
+    const seedMarkdown = '- Card >>>\n  - Item';
 
     const created = await this.runJournaledWrite(
       'additive',
@@ -3947,10 +3934,8 @@ export class RemAdapter {
             seededRems.find((rem) => !rem.parent || !seededIds.has(rem.parent)) ?? seededRems[0];
         }
 
-        if ((await contentHash(cardRoot.text)) !== desiredQuestionHash) {
-          this.assertWriteEnabled();
-          await cardRoot.setText(desiredQuestionRichText);
-        }
+        this.assertWriteEnabled();
+        await cardRoot.setText(desiredQuestionRichText);
 
         const initialChildren = await cardRoot.getChildrenRem();
         const answerRems: PluginRem[] = [];

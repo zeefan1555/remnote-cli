@@ -73,10 +73,25 @@ IDs, answer text hashes, child and Card IDs, and non-card child IDs.
 
 Official syntax: https://help.remnote.com/en/articles/9252072-how-to-import-flashcards-from-text`;
 
-function prepareCardCreateContent(raw: string): string {
+function countOfficialCards(normalizedOfficialMarkdown: string): number {
+  return normalizedOfficialMarkdown.split('\n').filter((line) => /^- .+ >>>\s*$/.test(line)).length;
+}
+
+function prepareCardCreateContent(raw: string, singleCardFilePath?: string): string {
   try {
     if (isOfficialCardMarkdown(raw)) {
-      return prepareCardMarkdown(splitCardMarkdown(raw).body);
+      const prepared = prepareCardMarkdown(splitCardMarkdown(raw).body);
+      if (singleCardFilePath !== undefined) {
+        const cardCount = countOfficialCards(prepared);
+        if (cardCount > 1) {
+          throw new CliFailure(
+            'usage',
+            'single_card_file_required',
+            `Card file "${singleCardFilePath}" contains ${cardCount} cards; --file <path> supports one card per file (use --content or --file - for multi-card official syntax)`
+          );
+        }
+      }
+      return prepared;
     }
     const parsed = parseCardMarkdown(raw);
     if (!parsed.question || !parsed.question.trim()) {
@@ -151,7 +166,9 @@ export function registerCardCommands(
           frontmatter = splitCardMarkdown(rawContent).frontmatter;
         }
 
-        const preparedContent = prepareCardCreateContent(rawContent);
+        const singleCardFilePath =
+          opts.file !== undefined && opts.file !== '-' ? opts.file : undefined;
+        const preparedContent = prepareCardCreateContent(rawContent, singleCardFilePath);
         const parentId = opts.parentId ?? frontmatter.parent_id;
         const sourceUrl = opts.sourceUrl ?? frontmatter.source_url;
         const tagRemIds =
@@ -183,7 +200,25 @@ export function registerCardCommands(
             if (createdCard?.remId) patch.rem_id = createdCard.remId;
             if (createdCard?.cardIds?.[0]) patch.card_id = createdCard.cardIds[0];
             if (resolvedParentId) patch.parent_id = resolvedParentId;
-            await updateCardFileFrontmatter(opts.file, patch);
+            try {
+              await updateCardFileFrontmatter(opts.file, patch);
+            } catch (error) {
+              throw new CliFailure(
+                'unknown_outcome',
+                'card_file_writeback_failed',
+                `Created card in RemNote, but failed to update frontmatter in "${opts.file}": ${error instanceof Error ? error.message : String(error)}`,
+                {
+                  retryable: false,
+                  hint: 'Do not rerun card create; record the returned remId and cardIds in the file frontmatter manually.',
+                  details: {
+                    remId: createdCard?.remId ?? result.remIds?.[0],
+                    cardIds: createdCard?.cardIds ?? [],
+                    filePath: opts.file,
+                  },
+                  cause: error,
+                }
+              );
+            }
             output = { ...result, filePath: opts.file };
           }
           emit(
@@ -240,10 +275,12 @@ export function registerCardCommands(
         const format: OutputFormat = program.opts().text ? 'text' : 'json';
         let targetRemId = cardRemId;
         let effectiveKbId = program.opts().kbId as string | undefined;
+        let fileFrontmatter: CardFrontmatter | undefined;
 
         if (opts.file !== undefined) {
           const raw = await readContentFileOrStdin(opts.file);
           const { frontmatter } = splitCardMarkdown(raw);
+          fileFrontmatter = frontmatter;
           if (
             cardRemId !== undefined &&
             frontmatter.rem_id !== undefined &&
@@ -272,7 +309,7 @@ export function registerCardCommands(
           ...(effectiveKbId ? { kbId: effectiveKbId } : {}),
         });
         try {
-          await inspectCard(client, [targetRemId]);
+          const inspected = await inspectCard(client, [targetRemId]);
           const result = (await client.execute('delete_rem', {
             remId: targetRemId,
             dryRun: opts.dryRun === true,
@@ -281,7 +318,30 @@ export function registerCardCommands(
 
           let output: Record<string, unknown> = result;
           if (opts.dryRun !== true && opts.file !== undefined && opts.file !== '-') {
-            await updateCardFileFrontmatter(opts.file, {}, ['rem_id', 'card_id']);
+            const deletedCardIds = extractInspectedCardIds(
+              inspected,
+              targetRemId,
+              fileFrontmatter?.card_id
+            );
+            try {
+              await updateCardFileFrontmatter(opts.file, {}, ['rem_id', 'card_id']);
+            } catch (error) {
+              throw new CliFailure(
+                'unknown_outcome',
+                'card_file_writeback_failed',
+                `Deleted card ${targetRemId} in RemNote, but failed to clear frontmatter in "${opts.file}": ${error instanceof Error ? error.message : String(error)}`,
+                {
+                  retryable: false,
+                  hint: 'Do not rerun card delete; manually remove rem_id and card_id from the file frontmatter.',
+                  details: {
+                    remId: targetRemId,
+                    cardIds: deletedCardIds,
+                    filePath: opts.file,
+                  },
+                  cause: error,
+                }
+              );
+            }
             output = { ...result, filePath: opts.file };
           }
           emit(
@@ -598,6 +658,25 @@ async function inspectCard(
       );
   }
   return result;
+}
+
+function extractInspectedCardIds(
+  inspected: CardInspectResult,
+  remId: string,
+  fallbackCardId?: string
+): string[] {
+  const rem = inspected.rems?.find((entry) => entry.id === remId);
+  const ids = (rem?.cards ?? [])
+    .map((card) => {
+      if (typeof card !== 'object' || card === null) return undefined;
+      const record = card as { id?: unknown; _id?: unknown };
+      if (typeof record.id === 'string' && record.id.length > 0) return record.id;
+      if (typeof record._id === 'string' && record._id.length > 0) return record._id;
+      return undefined;
+    })
+    .filter((id): id is string => id !== undefined);
+  if (ids.length > 0) return ids;
+  return fallbackCardId ? [fallbackCardId] : [];
 }
 
 async function resolveCardText(value: string): Promise<string> {

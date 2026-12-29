@@ -305,4 +305,84 @@ describe('card CRUD CLI with local .md files and inline Markdown', () => {
     });
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it('card create --file fails closed before calling Bridge when official Markdown contains multiple cards', async () => {
+    const filePath = await makeTempCardFile(
+      '- First Q >>>\n  - Answer 1\n- Second Q >>>\n  - Answer 2\n'
+    );
+    const execute = vi.spyOn(DirectClient.prototype, 'execute');
+
+    const result = await runCliForTest(['card', 'create', '--file', filePath]);
+    expect(result.exitCode).toBe(EXIT.USAGE);
+    expect(parseFailure(result.stderr)).toMatchObject({
+      type: 'usage',
+      subtype: 'single_card_file_required',
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('card create --file reports unknown_outcome with created remId, cardIds, and filePath when frontmatter writeback fails', async () => {
+    const filePath = await makeTempCardFile('# Question\n\n## What\n\nAnswer\n');
+    vi.spyOn(DirectClient.prototype, 'execute').mockImplementation(async () => {
+      await rm(filePath);
+      return {
+        remIds: ['created-rem-1', 'ans-1'],
+        titles: ['Question', 'What'],
+        kbId: 'kb-live',
+        cards: [
+          {
+            remId: 'created-rem-1',
+            question: 'Question',
+            cardIds: ['created-card-1'],
+            answerRemIds: ['ans-1'],
+            answers: [],
+            nonCardChildrenRemIds: [],
+          },
+        ],
+      };
+    });
+
+    const result = await runCliForTest(['card', 'create', '--file', filePath]);
+    expect(result.exitCode).toBe(EXIT.UNKNOWN_OUTCOME);
+    expect(parseFailure(result.stderr)).toMatchObject({
+      type: 'unknown_outcome',
+      subtype: 'card_file_writeback_failed',
+      retryable: false,
+      details: {
+        remId: 'created-rem-1',
+        cardIds: ['created-card-1'],
+        filePath,
+      },
+    });
+  });
+
+  it('card delete --file reports unknown_outcome with deleted remId, cardIds, and filePath when frontmatter writeback fails', async () => {
+    const filePath = await makeTempCardFile(
+      '---\nkb_id: kb-1\nrem_id: del-rem-1\ncard_id: del-card-1\n---\n\n# Question\n\nBody\n'
+    );
+    vi.spyOn(DirectClient.prototype, 'execute').mockImplementation(async (action, payload) => {
+      if (action === 'inspect_state') {
+        return {
+          complete: true,
+          errors: [],
+          rems: [{ id: 'del-rem-1', cards: [{ id: 'del-card-1' }] }],
+        };
+      }
+      await rm(filePath);
+      return { remId: payload.remId, title: 'Question', dryRun: false };
+    });
+
+    const result = await runCliForTest(['card', 'delete', '--file', filePath]);
+    expect(result.exitCode).toBe(EXIT.UNKNOWN_OUTCOME);
+    expect(parseFailure(result.stderr)).toMatchObject({
+      type: 'unknown_outcome',
+      subtype: 'card_file_writeback_failed',
+      retryable: false,
+      details: {
+        remId: 'del-rem-1',
+        cardIds: ['del-card-1'],
+        filePath,
+      },
+    });
+  });
 });

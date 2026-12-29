@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  isOfficialCardMarkdown,
   parseCardMarkdown,
   renderCardMarkdown,
   splitCardMarkdown,
@@ -158,6 +159,108 @@ describe('card-markdown frontmatter & round-trip', () => {
 
     await updateCardFileFrontmatter(filePath, {}, ['kb_id', 'parent_id', 'custom_meta']);
     expect(await readFile(filePath, 'utf8')).toBe(body);
+  });
+
+  it('parses 0-indent YAML sequence items in frontmatter', () => {
+    const raw = [
+      '---',
+      'tag_ids:',
+      '- tag-zero-1',
+      '- tag-zero-2',
+      'parent_id: p-1',
+      '---',
+      '',
+      '# Question',
+      '',
+      'Answer',
+    ].join('\n');
+
+    const parsed = parseCardMarkdown(raw);
+    expect(parsed.frontmatter).toEqual({
+      tag_ids: ['tag-zero-1', 'tag-zero-2'],
+      parent_id: 'p-1',
+    });
+  });
+
+  it('round-trips fenced code blocks containing triple and quadruple backticks using longer fences', () => {
+    const codeWithBackticks = [
+      'Example Markdown:',
+      '```ts',
+      'const x = 1;',
+      '```',
+      '````not-a-closing-fence',
+    ].join('\n');
+
+    const doc = {
+      frontmatter: { rem_id: 'r-code' },
+      question: 'How to embed code fences?',
+      answers: [
+        { kind: 'text' as const, text: 'How' },
+        { kind: 'code' as const, language: 'md', text: codeWithBackticks },
+      ],
+    };
+
+    const rendered = renderCardMarkdown(doc);
+    expect(rendered).toContain(`\`\`\`\`\`md\n${codeWithBackticks}\n\`\`\`\`\``);
+
+    const reparsed = parseCardMarkdown(rendered);
+    expect(reparsed.answers).toEqual(doc.answers);
+
+    // Closing fence with more backticks than opening fence is also accepted.
+    const longerClose = '# Q\n\n````text\n```\ninner\n```\n`````\n';
+    expect(parseCardMarkdown(longerClose).answers).toEqual([
+      { kind: 'code', language: 'text', text: '```\ninner\n```' },
+    ]);
+  });
+
+  it('renders pure single-reference lines under ## 术语 as list items and round-trips identically', () => {
+    const doc = {
+      frontmatter: {},
+      question: '概念｜示例',
+      answers: [
+        { kind: 'text' as const, text: 'What' },
+        { kind: 'text' as const, text: '[实践](remnote://rem/term-1)' },
+        { kind: 'empty' as const },
+        { kind: 'text' as const, text: '术语' },
+        { kind: 'text' as const, text: '[实践](remnote://rem/term-1)' },
+        { kind: 'text' as const, text: '[认识](remnote://rem/term-2)' },
+        { kind: 'text' as const, text: '补充说明：[实践](remnote://rem/term-1)' },
+        { kind: 'empty' as const },
+        { kind: 'text' as const, text: '附录' },
+        { kind: 'text' as const, text: '[实践](remnote://rem/term-1)' },
+      ],
+    };
+
+    const rendered = renderCardMarkdown(doc);
+    expect(rendered).toContain('## What\n\n[实践](remnote://rem/term-1)');
+    expect(rendered).toContain(
+      '## 术语\n\n- [实践](remnote://rem/term-1)\n- [认识](remnote://rem/term-2)\n补充说明：[实践](remnote://rem/term-1)'
+    );
+    expect(rendered).toContain('## 附录\n\n[实践](remnote://rem/term-1)');
+
+    const reparsed = parseCardMarkdown(rendered);
+    expect(reparsed.answers).toEqual(doc.answers);
+  });
+
+  it('detects and parses leading two-space official answer-only Markdown without stripping indentation', () => {
+    const raw = '\n  \n  - First answer\n  -\n  - Second answer\n';
+    expect(isOfficialCardMarkdown(raw)).toBe(true);
+
+    const parsed = parseCardMarkdown(raw);
+    expect(parsed.format).toBe('official');
+    expect(parsed.question).toBeUndefined();
+    expect(parsed.answers).toEqual([
+      { kind: 'text', text: 'First answer' },
+      { kind: 'empty' },
+      { kind: 'text', text: 'Second answer' },
+    ]);
+
+    const withFrontmatter = '---\nrem_id: r1\n---\n\n  - Only answer\n';
+    expect(isOfficialCardMarkdown(withFrontmatter)).toBe(true);
+    const parsedWithFm = parseCardMarkdown(withFrontmatter);
+    expect(parsedWithFm.format).toBe('official');
+    expect(parsedWithFm.frontmatter).toEqual({ rem_id: 'r1' });
+    expect(parsedWithFm.answers).toEqual([{ kind: 'text', text: 'Only answer' }]);
   });
 });
 
@@ -327,6 +430,45 @@ describe('RemAdapter human-readable createCard and queryCardMarkdown', () => {
       { kind: 'text', text: 'Why' },
       { kind: 'text', text: '![流程图](https://cdn.example.com/diagram.png)' },
       { kind: 'code', language: 'text', text: 'A\n  └──► B' },
+    ]);
+  });
+
+  it('seeds createHumanCard with fixed plain ASCII and never passes refs, clozes, ;;, or #tag to createTreeWithMarkdown', async () => {
+    const plugin = new MockRemNotePlugin();
+    plugin.enableTaskSemantics();
+    const parent = plugin.addTestRem('parent-1', 'Chapter 1');
+    plugin.addTestRem('abc123', 'TargetConcept');
+    const adapter = new RemAdapter(plugin as never);
+
+    const md = [
+      '# [[id:abc123]] {{cloze}} ;; #tag question',
+      '',
+      '[[id:abc123]] {{cloze}} ;; #tag first answer',
+    ].join('\n');
+
+    const result = await adapter.createCard({
+      content: md,
+      parentId: parent._id,
+    });
+
+    expect(plugin.rem.createTreeWithMarkdown).toHaveBeenCalledTimes(1);
+    const [seedArg, seedParentArg] = plugin.rem.createTreeWithMarkdown.mock.calls[0];
+    expect(seedArg).toBe('- Card >>>\n  - Item');
+    expect(seedParentArg).toBe(parent._id);
+    for (const forbidden of ['[[id:abc123]]', '{{cloze}}', ';;', '#tag']) {
+      expect(seedArg).not.toContain(forbidden);
+    }
+
+    const root = await plugin.rem.findOne(result.cards[0].remId);
+    expect(root).not.toBeNull();
+    expect(root!.text).toEqual([{ i: 'q', _id: 'abc123' }, ' {{cloze}} ;; #tag question']);
+
+    const children = await root!.getChildrenRem();
+    expect(children).toHaveLength(1);
+    expect(await children[0].isCardItem()).toBe(true);
+    expect(children[0].text).toEqual([
+      { i: 'q', _id: 'abc123' },
+      ' {{cloze}} ;; #tag first answer',
     ]);
   });
 });

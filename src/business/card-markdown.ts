@@ -64,6 +64,7 @@ const KNOWN_SECTION_HEADINGS = new Set<string>([
 ]);
 
 const REMNOTE_LINK_RE = /\[([^\]]+)\]\(remnote:\/\/rem\/([A-Za-z0-9_-]+)\)/g;
+const SINGLE_REMNOTE_LINK_RE = /^\[[^\]]+\]\(remnote:\/\/rem\/[A-Za-z0-9_-]+\)$/;
 
 /** Convert human-readable `[label](remnote://rem/<id>)` links to exact `[[id:<id>]]` tokens. */
 export function normalizeRemNoteLinks(text: string): string {
@@ -152,7 +153,7 @@ function parseFrontmatterBlock(yamlText: string): CardFrontmatter {
       for (; j < lines.length; j += 1) {
         const nextLine = lines[j];
         if (nextLine.trim() === '') continue;
-        const itemMatch = /^[ \t]+-[ \t]+(.*)$/.exec(nextLine);
+        const itemMatch = /^[ \t]*-[ \t]+(.*)$/.exec(nextLine);
         if (!itemMatch) break;
         const value = unquoteYamlScalar(itemMatch[1]);
         if (value) listItems.push(value);
@@ -271,9 +272,22 @@ export function serializeCardFrontmatter(frontmatter: CardFrontmatter): string {
   return lines.join('\n');
 }
 
+function stripSurroundingBlankLines(text: string): string {
+  const lines = text.split('\n');
+  let start = 0;
+  while (start < lines.length && lines[start].trim() === '') {
+    start += 1;
+  }
+  let end = lines.length;
+  while (end > start && lines[end - 1].trim() === '') {
+    end -= 1;
+  }
+  return lines.slice(start, end).join('\n');
+}
+
 /** Detect whether raw card Markdown uses official RemNote card text syntax (`- Q >>>` / `  - A`). */
 export function isOfficialCardMarkdown(raw: string): boolean {
-  const body = splitCardMarkdown(raw).body.trim();
+  const body = stripSurroundingBlankLines(splitCardMarkdown(raw).body);
   if (!body) return false;
   const firstLine = body.split('\n', 1)[0];
   return /^- .+ >>>\s*$/.test(firstLine) || /^ {2}-(?:\s|$)/.test(firstLine);
@@ -335,13 +349,15 @@ function parseHumanCardMarkdown(body: string, frontmatter: CardFrontmatter): Par
     if (trimmed === '') continue;
 
     // Fenced code block (verbatim, preserves exact leading spaces on every line).
-    const fenceMatch = /^```([^\s`]*)\s*$/.exec(trimmed);
+    const fenceMatch = /^(`{3,})([^\s`]*)\s*$/.exec(trimmed);
     if (fenceMatch) {
-      const language = fenceMatch[1] || undefined;
+      const fenceLength = fenceMatch[1].length;
+      const language = fenceMatch[2] || undefined;
       const codeLines: string[] = [];
       let closed = false;
       for (i += 1; i < lines.length; i += 1) {
-        if (lines[i].trim() === '```') {
+        const closeMatch = /^(`{3,})$/.exec(lines[i].trim());
+        if (closeMatch && closeMatch[1].length >= fenceLength) {
           closed = true;
           break;
         }
@@ -413,7 +429,7 @@ function parseHumanCardMarkdown(body: string, frontmatter: CardFrontmatter): Par
  */
 export function parseCardMarkdown(raw: string): ParsedCardDocument {
   const { frontmatter, body } = splitCardMarkdown(raw);
-  const trimmedBody = body.trim();
+  const trimmedBody = stripSurroundingBlankLines(body);
   if (!trimmedBody) {
     throw new CardInputError('Card Markdown must not be empty');
   }
@@ -437,6 +453,16 @@ function looksLikeSectionHeading(text: string): boolean {
   if (text.includes('](')) return false;
   if (/[。.!！?？;；:：]$/.test(text)) return false;
   return true;
+}
+
+function codeFenceFor(text: string): string {
+  let maxRun = 0;
+  for (const match of text.matchAll(/`+/g)) {
+    if (match[0].length > maxRun) {
+      maxRun = match[0].length;
+    }
+  }
+  return '`'.repeat(Math.max(3, maxRun + 1));
 }
 
 /**
@@ -474,19 +500,22 @@ export function renderCardMarkdown(doc: {
   const hasSectionSeparators = normalized.some((item) => item.kind === 'empty');
   let prevKind: 'question' | 'heading' | 'text' | 'code' = 'question';
   let sawSeparator = false;
+  let currentSection: string | undefined;
 
   for (let i = 0; i < normalized.length; i += 1) {
     const item = normalized[i];
     if (item.kind === 'empty') {
       sawSeparator = true;
+      currentSection = undefined;
       continue;
     }
 
     if (item.kind === 'code') {
+      const fence = codeFenceFor(item.text);
       out.push('');
-      out.push(`\`\`\`${item.language ?? ''}`);
+      out.push(`${fence}${item.language ?? ''}`);
       out.push(item.text);
-      out.push('```');
+      out.push(fence);
       prevKind = 'code';
       sawSeparator = false;
       continue;
@@ -505,6 +534,7 @@ export function renderCardMarkdown(doc: {
       out.push('');
       out.push(`## ${trimmed}`);
       prevKind = 'heading';
+      currentSection = trimmed;
       sawSeparator = false;
       continue;
     }
@@ -512,7 +542,11 @@ export function renderCardMarkdown(doc: {
     if (prevKind === 'question' || prevKind === 'heading' || prevKind === 'code' || sawSeparator) {
       out.push('');
     }
-    out.push(item.text);
+    if (currentSection === '术语' && SINGLE_REMNOTE_LINK_RE.test(trimmed)) {
+      out.push(`- ${trimmed}`);
+    } else {
+      out.push(item.text);
+    }
     prevKind = 'text';
     sawSeparator = false;
   }
