@@ -112,10 +112,17 @@ describe('command specs', () => {
     ).toEqual(['tag', 'tag create', 'tag delete', 'tag query', 'tag update']);
   });
 
-  it('keeps Card CRUD to exactly create, delete, update, and query', () => {
+  it('keeps Card CRUD to create, delete, query, replace-answers, and update', () => {
     expect(
       commanderPaths(program()).filter((path) => path === 'card' || path.startsWith('card '))
-    ).toEqual(['card', 'card create', 'card delete', 'card query', 'card update']);
+    ).toEqual([
+      'card',
+      'card create',
+      'card delete',
+      'card query',
+      'card replace-answers',
+      'card update',
+    ]);
   });
 
   it('adds connection and destructive flags only to applicable actions', () => {

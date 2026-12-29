@@ -494,6 +494,25 @@ export const UpdateAnswerSchema = z
   })
   .strict();
 
+export const ReplaceCardAnswersSchema = z
+  .object({
+    cardId: z
+      .string()
+      .min(1)
+      .describe('Exact card-generating parent Rem ID, not a generated CardID'),
+    content: z
+      .string()
+      .min(1)
+      .describe('Human-readable or official card Markdown with replacement answers'),
+    updateQuestion: z
+      .boolean()
+      .optional()
+      .describe('Also replace the card question when present in the Markdown'),
+    expectedTextHash: ExpectedTextHashSchema.optional(),
+    dryRun: z.boolean().optional().describe('Preview replacement plan without writing'),
+  })
+  .strict();
+
 export const UpdateNoteSchema = z
   .object({
     remId: z.string().min(1),

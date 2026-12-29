@@ -385,6 +385,25 @@ Markdown parsing and restored before the single native text write. Exact
 `[[id:<remId>]]` references remain native references, and `--expected-text-hash` still
 guards the current raw rich text before any write.
 
+## card replace-answers
+
+Replace all managed answers of an existing review card in place from a Markdown file
+or inline text while preserving native CardID, review history, owner callouts, portals,
+and non-card children.
+
+```bash
+remnote-cli card replace-answers <card-rem-id> --content-file <path|-> [--update-question] [--expected-text-hash <sha256>] [--dry-run]
+remnote-cli card replace-answers <card-rem-id> --content <text> [--update-question] [--expected-text-hash <sha256>] [--dry-run]
+```
+
+Accepts human-readable Markdown (optional YAML frontmatter, `# Question`, `## Section`
+headings separated automatically by empty answer items, paragraphs, bullets, numbered
+lists, `[label](remnote://rem/<id>)` native references, `![alt](url)` images, and
+verbatim fenced code blocks) as well as official RemNote card Markdown. Reuses existing
+managed answer Rems in place, sets `isCardItem=true` before writing new answers, refuses
+to delete any excess answer that carries nested children, and verifies the result by
+independent readback.
+
 ## card delete
 
 Preview or delete one exact card-generating Rem and all of its answer descendants.

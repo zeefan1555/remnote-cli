@@ -77,6 +77,15 @@
       "dynamic": false
     },
     {
+      "path": "card replace-answers",
+      "kind": "action",
+      "helpSection": "knowledge",
+      "risk": "destructive",
+      "destructiveAuthorization": "exact-target",
+      "bridge": "required",
+      "dynamic": false
+    },
+    {
       "path": "card update",
       "kind": "action",
       "helpSection": "knowledge",

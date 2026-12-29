@@ -163,6 +163,7 @@ Use friendly commands when available:
 remnote-cli rem create
 remnote-cli card create
 remnote-cli card update
+remnote-cli card replace-answers
 remnote-cli card delete
 remnote-cli card query
 remnote-cli rem update
@@ -224,6 +225,7 @@ remnote-cli card create \\
 remnote-cli rem update QUESTION_REM_ID --content "New question" --expected-text-hash CURRENT_TEXT_HASH
 remnote-cli card update QUESTION_REM_ID --question "New question" --expected-text-hash CURRENT_TEXT_HASH
 remnote-cli card update QUESTION_REM_ID --answer-rem-id ANSWER_REM_ID --answer "New answer" --expected-text-hash CURRENT_ANSWER_TEXT_HASH
+remnote-cli card replace-answers QUESTION_REM_ID --content-file card.md --dry-run
 remnote-cli card query QUESTION_REM_ID --text
 remnote-cli card delete QUESTION_REM_ID --dry-run
 ```
