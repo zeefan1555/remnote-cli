@@ -209,7 +209,7 @@ describe('batch command', () => {
     expect(output.results[4]).toMatchObject({ ok: true, exitCode: 0 });
     expect(String(output.results[4].result)).toMatch(/Inspect and modify RemNote Rems/);
     expect(output.results[5]).toMatchObject({ ok: false, exitCode: EXIT.USAGE });
-    expect(output.results[5].error?.message).toMatch(/required option.*--content/i);
+    expect(output.results[5].error?.message).toMatch(/Provide exactly one of: content, file/i);
     expect(output.results[6]).toMatchObject({ ok: true, exitCode: 0, result: { ok: true } });
     expect(execute).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalled();

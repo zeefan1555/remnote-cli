@@ -170,15 +170,23 @@ describe('card creation fidelity receipt', () => {
     );
   });
 
-  it('rejects a bare H1 document instead of auto-wrapping a second input mode', async () => {
+  it('creates a native card from human-readable Markdown with # Question and rejects missing question', async () => {
     const { plugin, adapter, parent } = fixture();
+    const created = await adapter.createCard({
+      content: '# 只是文章标题\n\n正文\n',
+      parentId: parent._id,
+    });
+    expect(created.cards).toHaveLength(1);
+    expect(created.cards[0].question).toBe('只是文章标题');
+    expect(created.cards[0].answers.map((answer) => answer.text)).toEqual(['正文']);
+
     await expect(
       adapter.createCard({
-        content: '# 只是文章标题\n\n正文\n',
+        content: '## 缺少一级标题\n\n正文\n',
         parentId: parent._id,
       })
     ).rejects.toMatchObject({ type: 'usage', subtype: 'invalid_card_markdown' });
-    expect(plugin.rem.createTreeWithMarkdown).not.toHaveBeenCalled();
+    expect(plugin.rem.createTreeWithMarkdown).toHaveBeenCalledTimes(1);
   });
 
   it('reports an unknown outcome when a protected arrow cannot be restored', async () => {

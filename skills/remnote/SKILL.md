@@ -163,7 +163,6 @@ Use friendly commands when available:
 remnote-cli rem create
 remnote-cli card create
 remnote-cli card update
-remnote-cli card replace-answers
 remnote-cli card delete
 remnote-cli card query
 remnote-cli rem update
@@ -203,14 +202,16 @@ formatting and verification instead of matching `titles`.
 Answer bullets beginning with `#`, `##` or `###` plus a space are flattened and
 styled as H1, H2 or H3 by `card create`; H4-H6 are rejected. Hashtags and C#
 that do not use Markdown heading syntax remain literal text.
-One Markdown contract is accepted: a top-level `- <question> >>>` card with
-two-space-indented answer bullets. `--source-url` adds the native Source link
-without changing that content syntax.
-RemNote determines the technical card type from the text; the CLI has no
-`--card-type` option and no card plan or content-file mode. Ordinary `rem create`
-keeps its existing content handling.
+The `card` family exposes exactly four CRUD commands (`card create`, `card update`,
+`card query`, `card delete`). Every command supports both direct inline CLI usage and
+local human-readable `.md` files (`--file <path>` / `--markdown --out <path>`) using
+one Markdown contract: YAML frontmatter, `# Question`, `## Section`,
+`[label](remnote://rem/<id>)`, `![alt](url)`, and verbatim fenced code blocks.
+`card create` also accepts official `- <question> >>>` syntax. `--source-url` adds the
+native Source link. Ordinary `rem create` keeps its existing content handling.
 
 ```bash
+remnote-cli card create --file ./card.md
 remnote-cli card create \\
   --content '- Question >>>
   - Why
@@ -225,17 +226,18 @@ remnote-cli card create \\
 remnote-cli rem update QUESTION_REM_ID --content "New question" --expected-text-hash CURRENT_TEXT_HASH
 remnote-cli card update QUESTION_REM_ID --question "New question" --expected-text-hash CURRENT_TEXT_HASH
 remnote-cli card update QUESTION_REM_ID --answer-rem-id ANSWER_REM_ID --answer "New answer" --expected-text-hash CURRENT_ANSWER_TEXT_HASH
-remnote-cli card replace-answers QUESTION_REM_ID --content-file card.md --dry-run
-remnote-cli card query QUESTION_REM_ID --text
-remnote-cli card delete QUESTION_REM_ID --dry-run
+remnote-cli card update --file ./card.md --dry-run
+remnote-cli card query QUESTION_REM_ID --markdown --out ./card.md
+remnote-cli card delete --file ./card.md --dry-run
 ```
 
 `rem create` remains the generic note and Rem entry. Card lifecycle operations use
 the top-level `card` group.
 
 `rem update` changes only the target Rem's own text and preserves its children.
-`card update` uses `--question` for the card question or `--answer-rem-id` plus
-`--answer` for an existing answer. The positional ID is the exact card-generating parent Rem ID.
+`card update` supports four mutually exclusive modes: `--question`, `--answer-rem-id`
+plus `--answer`, inline `--content`, or `--file <path>` (which reads `rem_id` from
+frontmatter when the positional ID is omitted).
 Both content updates require the current raw-text SHA-256 from `rem context` with
 the target in `remIds`; displayed text and `cards[].hash` are not raw-text hashes.
 Updates verify text, parent, children, card-item status, CardIDs, creation time,

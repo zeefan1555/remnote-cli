@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.50] - 2026-12-29
+
+### Changed
+
+- Redesign `remnote-cli card` to expose exactly four CRUD commands (`card create`,
+  `card update`, `card query`, `card delete`) and remove `card replace-answers`,
+  absorbing full-card Markdown replacement into `card update`.
+- Support both direct inline CLI usage and local human-readable `.md` files
+  (`--file <path>` / `--markdown --out <path>`) across all four card commands
+  using one unified Markdown contract (YAML frontmatter, `# Question`,
+  `## Section`, `[label](remnote://rem/<id>)`, `![alt](url)`, and verbatim
+  fenced code blocks).
+- `card create --file <path>` rejects files already bound to a `rem_id`, falls back
+  to frontmatter metadata (`parent_id`, `source_url`, `tag_ids`, `kb_id`), natively
+  creates human-readable cards with code blocks, references, images, and tags, and
+  atomically writes `kb_id`, `rem_id`, `card_id`, and `parent_id` back to frontmatter.
+- `card update [card-rem-id]` accepts four mutually exclusive modes: `--question`,
+  `--answer-rem-id` + `--answer`, `--content`, or `--file <path>` (reading `rem_id`
+  and `kb_id` fallback from frontmatter when omitted).
+- `card query <card-rem-id...>` adds `--markdown` and `--out <path>` to export a
+  single card (skipping protected callouts/portals and resolving native references
+  and code blocks) to deterministic human-readable Markdown.
+- `card delete [card-rem-id]` adds `--file <path>` to resolve `rem_id` from
+  frontmatter and atomically clear `rem_id`/`card_id` after real deletion while
+  preserving the local `.md` body.
+
 ## [0.1.49] - 2026-12-29
 
 ### Added

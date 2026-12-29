@@ -301,54 +301,51 @@ The command verifies every removed Rem ID before reporting success.
 
 ## card create
 
-Create review cards from RemNote's official Markdown card text.
+Create review cards from human-readable card Markdown or RemNote's official card text,
+passed inline (`--content`) or from a local `.md` file (`--file`).
 
 ```bash
+remnote-cli card create --file <path|-> [options]
 remnote-cli card create --content <text> [options]
 ```
 
-| Option                 | Default | Description                                      |
-| ---------------------- | ------- | ------------------------------------------------ |
-| `--content <text>`     | required | RemNote official card text                       |
-| `--source-url <url>`   | none    | Native Source attached to every created card     |
-| `--title <text>`       | none    | Optional parent Rem title                        |
-| `--parent-id <id>`     | none    | Parent Rem ID                                    |
-| `--tag-ids <id...>`    | none    | Exact tag Rem IDs to add                         |
-| `--kb-id <id>`         | none    | Require this exact active knowledge base         |
+| Option                 | Default | Description                                                          |
+| ---------------------- | ------- | -------------------------------------------------------------------- |
+| `--content <text>`     | none    | Card Markdown (human-readable or official); mutually exclusive with `--file` |
+| `--file <path>`        | none    | Local `.md` file (`-` for stdin); mutually exclusive with `--content` |
+| `--source-url <url>`   | none    | Native Source attached to every created card                         |
+| `--title <text>`       | none    | Optional parent Rem title                                            |
+| `--parent-id <id>`     | none    | Parent Rem ID                                                        |
+| `--tag-ids <id...>`    | none    | Exact tag Rem IDs to add                                             |
+| `--kb-id <id>`         | none    | Require this exact active knowledge base                             |
 
 Behavior rules:
 
-- Multiline content uses ordinary Markdown and real newlines, not literal `\n`.
-- Use one empty answer bullet (`  -`) between answer groups. The CLI verifies
-  its empty text, answer-item status, parent and native card identity before
-  reporting success. A single blank line between answer bullets is accepted as
-  convenience and normalized to one explicit separator; surrounding blank lines
-  are removed.
-- Failed creation or verification reports an unknown outcome with known IDs and a
-  recovery key; read back before attempting another write.
-- Leading, trailing and between-card blank lines are removed.
-- One `--content` value may contain multiple cards.
-- Literal `<`, `>`, `=`, `::` and `→` text inside multiline-card answers is
-  protected from the native card parser and restored in the same answer Rem.
+- Supports one unified human-readable Markdown contract across all card CRUD commands:
+  optional YAML frontmatter, `# Question`, `## Section` headings (automatically separated
+  by empty answer items), paragraphs, lists, `[label](remnote://rem/<id>)` native links,
+  `![alt](url)` images, and verbatim fenced code blocks.
+- Also accepts RemNote's official multiline card syntax (`- Question >>>` and two-space
+  answer bullets), including multiple cards per `--content` call, blank-line separator
+  normalization, literal `<`, `>`, `=`, `::`, `→` protection, and `#`/`##`/`###` headings.
+- With `--file <path>` (not `-`), fails closed if frontmatter `rem_id` is already set
+  (use `card update --file <path>`), falls back to frontmatter `parent_id`, `source_url`,
+  `tag_ids`, and `kb_id` when CLI flags are omitted, and atomically writes `kb_id`, `rem_id`,
+  `card_id`, and `parent_id` back to frontmatter after verified creation.
 - `--tag-ids` follows the exact tag-ID contract above: resolve before writing,
   fail closed on missing or unverified associations, and list affected IDs.
-- Answer bullets beginning with `#`, `##` or `###` plus a space are flattened
-  and styled as H1, H2 or H3. Prefixes are removed after creation; H4-H6 are
-  rejected. Tokens such as `#topic` and `C#` remain literal.
-- `--source-url` does not change the Markdown contract; it attaches one verified
-  native Source link to every created card root.
-- RemNote determines the technical card type and direction from the official syntax. There is no card-type option.
-- `title` can create or name a parent structure; it is not part of the review question.
-- Native references use `[[id:<remId>]]`.
-- The command does not accept a content file, JSON plan, idempotency key or apply flag.
-- WWH and GRAI are Agent-level content formats. The CLI only owns native RemNote text parsing.
+- `--source-url` attaches one verified native Source link to every created card root.
 - JSON success data includes `cards[]` with each card root/question, ordered answer
-  IDs, answer text hashes, answer child/Card IDs and non-card child IDs. Use these
-  IDs for post-create formatting and verification instead of matching `titles`.
+  IDs, answer text hashes, answer child/Card IDs, and non-card child IDs (plus `filePath`
+  when created from a local `.md` file).
+- Failed creation or verification reports an unknown outcome with known IDs and a
+  recovery key; read back before attempting another write.
 
 Examples:
 
 ```bash
+remnote-cli card create --file ./card.md
+
 remnote-cli card create \\
   --content '- Question >>>
   - Why
@@ -359,7 +356,6 @@ remnote-cli card create \\
   --parent-id <parent-rem-id> \\
   --tag-ids <home-topic-id> <term-topic-id> \\
   --kb-id <kb-id>
-
 ```
 
 Official import syntax:
@@ -367,42 +363,27 @@ Official import syntax:
 
 ## card update
 
-Update one card question or one existing answer while preserving native card identity,
-scheduling, and available review history.
+Update a review card question, one existing answer, or all managed answers from Markdown
+while preserving native CardID, scheduling, review history, owner callouts, portals, and
+non-card children.
 
 ```bash
 remnote-cli card update <card-rem-id> --question <text|-> --expected-text-hash <sha256>
 remnote-cli card update <card-rem-id> --answer-rem-id <answer-rem-id> --answer <text|-> --expected-text-hash <sha256>
+remnote-cli card update <card-rem-id> --content <text> [--update-question] [--expected-text-hash <sha256>] [--dry-run]
+remnote-cli card update [card-rem-id] --file <path|-> [--update-question] [--expected-text-hash <sha256>] [--dry-run]
 ```
 
-The positional ID is the exact card-generating parent Rem, not a generated CardID.
-Question updates preserve the answer subtree. Answer updates require an existing direct
-card-item child. `-` reads UTF-8 stdin. Hash validation and unknown-outcome behavior match
-`rem update --content`.
+Four mutually exclusive update modes:
 
-Literal `<`, `>`, `=`, `::` and `→` text in card questions and answers is protected from
-Markdown parsing and restored before the single native text write. Exact
-`[[id:<remId>]]` references remain native references, and `--expected-text-hash` still
-guards the current raw rich text before any write.
+- `--question <text|->`: replaces only the question; requires `<card-rem-id>` and `--expected-text-hash`.
+- `--answer-rem-id <id>` + `--answer <text|->`: replaces one existing direct card-item child; requires `<card-rem-id>` and `--expected-text-hash`.
+- `--content <text>`: replaces all managed answers from inline Markdown (human-readable or official); requires `<card-rem-id>`.
+- `--file <path|->`: replaces all managed answers from a local `.md` file (or stdin); reads `rem_id` and `kb_id` fallback from frontmatter when omitted, and fails closed if positional `<card-rem-id>` disagrees with frontmatter `rem_id`.
 
-## card replace-answers
-
-Replace all managed answers of an existing review card in place from a Markdown file
-or inline text while preserving native CardID, review history, owner callouts, portals,
-and non-card children.
-
-```bash
-remnote-cli card replace-answers <card-rem-id> --content-file <path|-> [--update-question] [--expected-text-hash <sha256>] [--dry-run]
-remnote-cli card replace-answers <card-rem-id> --content <text> [--update-question] [--expected-text-hash <sha256>] [--dry-run]
-```
-
-Accepts human-readable Markdown (optional YAML frontmatter, `# Question`, `## Section`
-headings separated automatically by empty answer items, paragraphs, bullets, numbered
-lists, `[label](remnote://rem/<id>)` native references, `![alt](url)` images, and
-verbatim fenced code blocks) as well as official RemNote card Markdown. Reuses existing
-managed answer Rems in place, sets `isCardItem=true` before writing new answers, refuses
-to delete any excess answer that carries nested children, and verifies the result by
-independent readback.
+Whole-card Markdown modes reuse existing managed answer Rems in place, mark every answer
+`isCardItem=true`, refuse to delete any excess answer carrying nested children, and verify
+the final state by independent readback.
 
 ## card delete
 
@@ -410,21 +391,31 @@ Preview or delete one exact card-generating Rem and all of its answer descendant
 
 ```bash
 remnote-cli card delete <card-rem-id> [--dry-run] [--expected-title <text>]
+remnote-cli card delete [card-rem-id] --file <path> [--dry-run] [--expected-title <text>]
 ```
 
 The command verifies that the target currently generates at least one native card before
-deleting. Deletion runs by default; `--dry-run` previews it.
+deleting. Deletion runs by default; `--dry-run` previews it. With `--file <path>`, reads
+`rem_id` (and `kb_id` fallback) from frontmatter, fails closed on ID mismatch, and on real
+deletion preserves the local `.md` file while atomically removing `rem_id` and `card_id`
+from its frontmatter.
 
 ## card query
 
-Read native card facts and answer children for one or more exact card-generating Rems.
+Read native card facts and answer children, or export a single card as deterministic
+human-readable Markdown.
 
 ```bash
 remnote-cli card query <card-rem-id...> [--descendants <0-20>]
+remnote-cli card query <card-rem-id> --markdown [--out <path>]
 ```
 
-The result includes Rem text, card facts, raw card facts, parent, children, type and
-card-structure fields. `--descendants` defaults to `1` so direct answers are included.
+Default mode returns Rem text, card facts, raw card facts, parent, children, type, and
+card-structure fields (`--descendants` defaults to `1`). `--markdown` (or `--out <path>`,
+which implies `--markdown`) accepts exactly one `<card-rem-id>`, skips protected owner
+callouts, portals, and non-card children, resolves native references to
+`[label](remnote://rem/<id>)`, renders images and verbatim fenced code blocks, and writes
+atomically when `--out <path>` is provided.
 
 ## rem search
 

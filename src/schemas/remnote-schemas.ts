@@ -494,6 +494,12 @@ export const UpdateAnswerSchema = z
   })
   .strict();
 
+export const QueryCardMarkdownSchema = z
+  .object({
+    cardRemId: z.string().min(1).describe('Exact card-generating Rem ID, not a generated CardID'),
+  })
+  .strict();
+
 export const ReplaceCardAnswersSchema = z
   .object({
     cardId: z

@@ -37,8 +37,12 @@ import { CliFailure } from '../remnote-cli/output/errors.js';
 import type { ReadSession } from '../remnote-cli/client/session.js';
 import { CardInputError, prepareCardMarkdown } from './card-input.js';
 import {
+  isOfficialCardMarkdown,
   normalizeRemNoteLinks,
-  parseReplaceAnswersMarkdown,
+  parseCardMarkdown,
+  renderCardMarkdown,
+  splitCardMarkdown,
+  type CardFrontmatter,
   type ParsedCardAnswerItem,
 } from './card-markdown.js';
 
@@ -73,6 +77,7 @@ export interface CreatedCardAnswer {
 export interface CreatedCardReceipt {
   remId: string;
   question: string;
+  parentId?: string;
   cardIds: string[];
   answerRemIds: string[];
   answers: CreatedCardAnswer[];
@@ -81,7 +86,23 @@ export interface CreatedCardReceipt {
 }
 
 export interface CreateCardResult extends CreateNoteResult {
+  kbId?: string;
   cards: CreatedCardReceipt[];
+}
+
+export interface QueryCardMarkdownParams {
+  cardRemId: string;
+}
+
+export interface QueryCardMarkdownResult {
+  remId: string;
+  cardId: string;
+  kbId?: string;
+  parentId?: string;
+  parentTitle?: string;
+  sourceUrl?: string;
+  tagIds: string[];
+  markdown: string;
 }
 
 export interface ListAliasesParams {
@@ -3769,10 +3790,16 @@ export class RemAdapter {
    * Supports flashcards create through RemNote markdown syntax.
    */
   async createCard(params: CreateNoteParams): Promise<CreateCardResult> {
+    const sourceUrl = params.sourceUrl ? this.requireHttpUrl(params.sourceUrl) : undefined;
+
+    if (params.content !== undefined && !isOfficialCardMarkdown(params.content)) {
+      return await this.createHumanCard(params, sourceUrl);
+    }
+
     let content = params.content;
     if (content !== undefined) {
       try {
-        content = prepareCardMarkdown(content);
+        content = prepareCardMarkdown(splitCardMarkdown(content).body);
       } catch (error) {
         if (error instanceof CardInputError) {
           throw new CliFailure('usage', 'invalid_card_markdown', error.message);
@@ -3780,7 +3807,6 @@ export class RemAdapter {
         throw error;
       }
     }
-    const sourceUrl = params.sourceUrl ? this.requireHttpUrl(params.sourceUrl) : undefined;
     const created = await this.createNote({ ...params, content }, undefined, true);
     const cards = await this.buildCreatedCardReceipt(created.remIds);
     if (cards.length === 0) {
@@ -3794,7 +3820,212 @@ export class RemAdapter {
     if (sourceUrl) {
       await this.attachSourceToCards(cards, sourceUrl);
     }
-    return { ...created, cards };
+    const kbId = await this.getCurrentKnowledgeBaseId();
+    return { ...created, ...(kbId ? { kbId } : {}), cards };
+  }
+
+  private async getCurrentKnowledgeBaseId(): Promise<string | undefined> {
+    try {
+      const kbData = await this.plugin.kb?.getCurrentKnowledgeBaseData?.();
+      return typeof kbData?._id === 'string' && kbData._id.length > 0 ? kbData._id : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async createHumanCard(
+    params: CreateNoteParams,
+    sourceUrl: string | undefined
+  ): Promise<CreateCardResult> {
+    this.assertWriteEnabled();
+
+    let parsed;
+    try {
+      parsed = parseCardMarkdown(params.content ?? '');
+    } catch (error) {
+      if (error instanceof CardInputError) {
+        throw new CliFailure('usage', 'invalid_card_markdown', error.message);
+      }
+      throw error;
+    }
+
+    if (!parsed.question || !parsed.question.trim()) {
+      throw new CliFailure(
+        'usage',
+        'invalid_card_markdown',
+        'Human-readable card Markdown requires a top-level "# Question" heading'
+      );
+    }
+
+    const title =
+      params.title === undefined || params.title === null
+        ? undefined
+        : this.requireString(params.title, 'title');
+    const parentId =
+      params.parentId === undefined || params.parentId === null
+        ? this.settings.defaultParentId
+        : this.requireString(params.parentId, 'parentId');
+    const tagRemIds = [...this.parseTagRemIds(params.tagRemIds)];
+    if (this.settings.autoTagEnabled && this.settings.autoTagRemId) {
+      if (!tagRemIds.includes(this.settings.autoTagRemId)) {
+        tagRemIds.push(this.settings.autoTagRemId);
+      }
+    }
+
+    await this.validateTagRemIds(tagRemIds);
+    const preparedTitle = title ? await this.prepareMarkdownIdReferenceTokens(title) : undefined;
+
+    // Pre-build every rich-text payload before any write so bad references fail closed.
+    const desiredQuestionRichText = await this.parseCardTextWithLiteralProtection(
+      normalizeRemNoteLinks(parsed.question)
+    );
+    const desiredQuestionHash = await contentHash(desiredQuestionRichText);
+    const desiredAnswerRichTexts: RichTextInterface[] = [];
+    for (const item of parsed.answers) {
+      desiredAnswerRichTexts.push(await this.buildAnswerRichText(item));
+    }
+    const desiredAnswerHashes = await Promise.all(
+      desiredAnswerRichTexts.map((rt) => contentHash(rt))
+    );
+
+    const seedMarkdown = '- Card >>>\n  - Item';
+
+    const created = await this.runJournaledWrite(
+      'additive',
+      'create_card',
+      params,
+      async (remember) => {
+        if (parentId) await remember([parentId]);
+
+        let titleRem: PluginRem | undefined;
+        let cardParentId = parentId;
+        if (title) {
+          titleRem = await this.createSingleRemWithPreparedMarkdown(
+            preparedTitle!,
+            parentId,
+            undefined,
+            remember
+          );
+          await this.addTagRemIdsToRem(titleRem, tagRemIds);
+          cardParentId = titleRem._id;
+        }
+
+        this.assertWriteEnabled();
+        const seededRems = await this.plugin.rem.createTreeWithMarkdown(
+          seedMarkdown,
+          cardParentId || undefined
+        );
+        await remember(seededRems.map((rem) => rem._id));
+        if (!seededRems || seededRems.length === 0) {
+          throw new Error('createTreeWithMarkdown returned no Rems for card seed');
+        }
+
+        // Find the created card root Rem (falls back to the first top-level created Rem).
+        let cardRoot: PluginRem | undefined;
+        for (const candidate of seededRems) {
+          if ((await candidate.getCards()).length > 0) {
+            cardRoot = candidate;
+            break;
+          }
+        }
+        if (!cardRoot) {
+          const seededIds = new Set(seededRems.map((rem) => rem._id));
+          cardRoot =
+            seededRems.find((rem) => !rem.parent || !seededIds.has(rem.parent)) ?? seededRems[0];
+        }
+
+        this.assertWriteEnabled();
+        await cardRoot.setText(desiredQuestionRichText);
+
+        const initialChildren = await cardRoot.getChildrenRem();
+        const answerRems: PluginRem[] = [];
+
+        if (initialChildren.length > 0) {
+          const firstChild = initialChildren[0];
+          this.assertWriteEnabled();
+          await firstChild.setIsCardItem(true);
+          await firstChild.setText(desiredAnswerRichTexts[0]);
+          answerRems.push(firstChild);
+        } else {
+          this.assertWriteEnabled();
+          const createdFirst = await this.plugin.rem.createRem();
+          if (!createdFirst) throw new Error('SDK createRem returned undefined');
+          await remember([createdFirst._id]);
+          await createdFirst.setParent(cardRoot, 0);
+          await createdFirst.setIsCardItem(true);
+          await createdFirst.setText(desiredAnswerRichTexts[0]);
+          answerRems.push(createdFirst);
+        }
+
+        for (let i = 1; i < desiredAnswerRichTexts.length; i += 1) {
+          this.assertWriteEnabled();
+          const child = await this.plugin.rem.createRem();
+          if (!child) throw new Error('SDK createRem returned undefined');
+          await remember([child._id]);
+          await child.setParent(cardRoot, i);
+          await child.setIsCardItem(true);
+          await child.setText(desiredAnswerRichTexts[i]);
+          answerRems.push(child);
+        }
+
+        if (!titleRem && tagRemIds.length > 0) {
+          await this.addTagRemIdsToRem(cardRoot, tagRemIds);
+        }
+
+        await this.collapseCreatedNonLeafRems([titleRem ?? cardRoot]);
+
+        // Independent readback verification: confirm question, card identity, and every answer.
+        const verifiedRoot = await this.plugin.rem.findOne(cardRoot._id);
+        if (!verifiedRoot) throw new Error(`Created card disappeared: ${cardRoot._id}`);
+        const [verifiedQuestionHash, verifiedCards, verifiedChildren] = await Promise.all([
+          contentHash(verifiedRoot.text),
+          verifiedRoot.getCards(),
+          verifiedRoot.getChildrenRem(),
+        ]);
+        if (verifiedCards.length === 0) {
+          throw new Error(`Created Rem ${cardRoot._id} does not generate a native card`);
+        }
+        if (verifiedQuestionHash !== desiredQuestionHash) {
+          throw new Error(`Card question readback mismatch for ${cardRoot._id}`);
+        }
+        if (verifiedChildren.length !== desiredAnswerRichTexts.length) {
+          throw new Error(
+            `Expected ${desiredAnswerRichTexts.length} card answers, found ${verifiedChildren.length}`
+          );
+        }
+        for (let i = 0; i < verifiedChildren.length; i += 1) {
+          const child = verifiedChildren[i];
+          const [childHash, childIsCardItem] = await Promise.all([
+            contentHash(child.text),
+            child.isCardItem(),
+          ]);
+          if (!childIsCardItem || childHash !== desiredAnswerHashes[i]) {
+            throw new Error(`Created card answer ${child._id} failed verification at index ${i}`);
+          }
+        }
+
+        const allRems = [...(titleRem ? [titleRem] : []), verifiedRoot, ...verifiedChildren];
+        const results = await this.extractRemResults(allRems);
+        return results;
+      },
+      undefined,
+      true
+    );
+
+    const cards = await this.buildCreatedCardReceipt(created.remIds);
+    if (cards.length === 0) {
+      throw new CliFailure(
+        'conflict',
+        'card_not_created',
+        'Created Rems do not contain a native card.',
+        { retryable: false, details: { knownRemIds: created.remIds } }
+      );
+    }
+    if (sourceUrl) {
+      await this.attachSourceToCards(cards, sourceUrl);
+    }
+    const kbId = await this.getCurrentKnowledgeBaseId();
+    return { ...created, ...(kbId ? { kbId } : {}), cards };
   }
 
   private requireHttpUrl(value: string): string {
@@ -3879,9 +4110,11 @@ export class RemAdapter {
           cardIds: (await child.getCards()).map((card) => card._id).sort(),
         });
       }
+      const parent = await rem.getParentRem();
       cards.push({
         remId: rem._id,
         question: await this.extractText(rem.text),
+        ...(parent?._id ? { parentId: parent._id } : {}),
         cardIds: ownCards.map((card) => card._id).sort(),
         answerRemIds: answers.map((answer) => answer.remId),
         answers,
@@ -5119,13 +5352,335 @@ export class RemAdapter {
     return this.updateOwnText(params.remId, params.content, params.expectedTextHash, params.cardId);
   }
 
+  private async partitionCardChildren(children: PluginRem[]): Promise<{
+    protectedIds: Set<string>;
+    protectedList: string[];
+    managedRems: PluginRem[];
+    leadingProtectedCount: number;
+  }> {
+    const protectedIds = new Set<string>();
+    const protectedList: string[] = [];
+    const managedRems: PluginRem[] = [];
+    let afterCallout = false;
+    let leadingProtectedCount = 0;
+    let sawManaged = false;
+
+    for (const child of children) {
+      const [isCallout, isSearchPortal, isCardItem] = await Promise.all([
+        child.hasPowerup(BuiltInPowerupCodes.Callout),
+        child.hasPowerup(BuiltInPowerupCodes.SearchPortal),
+        child.isCardItem(),
+      ]);
+      const isPortal = child.type === RemType.PORTAL || isSearchPortal;
+      if (isCallout || isPortal || !isCardItem) {
+        protectedIds.add(child._id);
+        protectedList.push(child._id);
+        afterCallout = isCallout;
+        if (!sawManaged) leadingProtectedCount += 1;
+        continue;
+      }
+      const visible = (await this.extractText(child.text)).trim();
+      if (afterCallout && visible === '') {
+        protectedIds.add(child._id);
+        protectedList.push(child._id);
+        afterCallout = false;
+        if (!sawManaged) leadingProtectedCount += 1;
+        continue;
+      }
+      afterCallout = false;
+      sawManaged = true;
+      managedRems.push(child);
+    }
+
+    return { protectedIds, protectedList, managedRems, leadingProtectedCount };
+  }
+
+  private async extractSourceUrl(sources: PluginRem[]): Promise<string | undefined> {
+    for (const source of sources) {
+      if (Array.isArray(source.text)) {
+        for (const el of source.text) {
+          if (el && typeof el === 'object') {
+            const rec = el as Record<string, unknown>;
+            const candidate =
+              typeof rec.iUrl === 'string'
+                ? rec.iUrl
+                : typeof rec.url === 'string'
+                  ? rec.url
+                  : undefined;
+            if (candidate && /^https?:\/\//i.test(candidate.trim())) {
+              return candidate.trim();
+            }
+          }
+        }
+      }
+      try {
+        if (
+          typeof source.hasPowerup === 'function' &&
+          (await source.hasPowerup(BuiltInPowerupCodes.Link)) &&
+          typeof source.getPowerupProperty === 'function'
+        ) {
+          const urlProp = await source.getPowerupProperty(BuiltInPowerupCodes.Link, 'URL');
+          if (typeof urlProp === 'string' && /^https?:\/\//i.test(urlProp.trim())) {
+            return urlProp.trim();
+          }
+        }
+      } catch {
+        // Best-effort source URL lookup.
+      }
+      const text = (await this.extractText(source.text)).trim();
+      if (/^https?:\/\/\S+$/i.test(text)) {
+        return text;
+      }
+    }
+    return undefined;
+  }
+
+  private async renderRichTextForCardMarkdown(
+    richText: RichTextInterface | undefined,
+    visitedIds?: Set<string>
+  ): Promise<string> {
+    if (!Array.isArray(richText) || richText.length === 0) return '';
+    const visited = visitedIds ?? new Set<string>();
+    const parts: string[] = [];
+
+    for (const element of richText) {
+      if (typeof element === 'string') {
+        parts.push(element);
+        continue;
+      }
+      if (!element || typeof element !== 'object') continue;
+      const el = element as Record<string, unknown>;
+      const marker = el.i as string | undefined;
+
+      if (marker === 'q') {
+        const refId = typeof el._id === 'string' ? el._id : undefined;
+        if (!refId) {
+          parts.push('[deleted reference]');
+          continue;
+        }
+        let label = '';
+        if (typeof el.aliasId === 'string' && el.aliasId) {
+          try {
+            label = await this.aliasReferenceLabel(refId, el.aliasId);
+          } catch {
+            label = '';
+          }
+        }
+        if (!label && !visited.has(refId)) {
+          visited.add(refId);
+          try {
+            const refRem = await this.plugin.rem.findOne(refId);
+            if (refRem) {
+              label = (await this.extractText(refRem.text, visited)).trim();
+            } else if (Array.isArray(el.textOfDeletedRem)) {
+              label = (
+                await this.extractText(el.textOfDeletedRem as RichTextInterface, visited)
+              ).trim();
+            }
+          } finally {
+            visited.delete(refId);
+          }
+        }
+        parts.push(`[${label || refId}](remnote://rem/${refId})`);
+        continue;
+      }
+
+      if (marker === 'i') {
+        const url = typeof el.url === 'string' ? el.url : '';
+        const alt = typeof el.title === 'string' ? el.title : '';
+        parts.push(url ? `![${alt}](${url})` : alt || '[image]');
+        continue;
+      }
+
+      if (marker === 'm' || marker === undefined) {
+        let text = typeof el.text === 'string' ? el.text : '';
+        if (!text) continue;
+        if (el.code === true) text = `\`${text}\``;
+        if (el.b === true) text = `**${text}**`;
+        if (el.l === true) text = `*${text}*`;
+        const url =
+          typeof el.url === 'string' && el.url
+            ? el.url
+            : typeof el.iUrl === 'string' && el.iUrl
+              ? el.iUrl
+              : undefined;
+        if (url) text = `[${text}](${url})`;
+        parts.push(text);
+        continue;
+      }
+
+      if (marker === 'g') {
+        const gId = typeof el._id === 'string' ? el._id : undefined;
+        if (gId && !visited.has(gId)) {
+          visited.add(gId);
+          try {
+            const gRem = await this.plugin.rem.findOne(gId);
+            if (gRem) parts.push(await this.extractText(gRem.text, visited));
+          } finally {
+            visited.delete(gId);
+          }
+        }
+        continue;
+      }
+
+      if (marker === 'x' || marker === 'n') {
+        if (typeof el.text === 'string') parts.push(el.text);
+        continue;
+      }
+
+      if (marker === 's' || marker === 'p') continue;
+      if (typeof el.text === 'string') parts.push(el.text);
+    }
+
+    return parts.join('');
+  }
+
+  private async richTextToCardAnswerItem(child: PluginRem): Promise<ParsedCardAnswerItem> {
+    const richText = child.text;
+    if (!Array.isArray(richText) || richText.length === 0) {
+      return { kind: 'empty' };
+    }
+
+    const codeElements: Array<{ text: string; language?: string }> = [];
+    let onlyCodeAndBlank = true;
+    for (const element of richText) {
+      if (typeof element === 'string') {
+        if (element.trim() !== '') {
+          onlyCodeAndBlank = false;
+          break;
+        }
+        continue;
+      }
+      if (!element || typeof element !== 'object') {
+        onlyCodeAndBlank = false;
+        break;
+      }
+      const el = element as Record<string, unknown>;
+      if ((el.i === 'm' || el.i === undefined) && el.code === true) {
+        codeElements.push({
+          text: typeof el.text === 'string' ? el.text : '',
+          language: typeof el.language === 'string' && el.language ? el.language : undefined,
+        });
+        continue;
+      }
+      onlyCodeAndBlank = false;
+      break;
+    }
+
+    if (onlyCodeAndBlank && codeElements.length > 0) {
+      const codeText = codeElements.map((entry) => entry.text).join('');
+      if (!codeText.trim()) return { kind: 'empty' };
+      const language = codeElements.find((entry) => entry.language)?.language;
+      return language
+        ? { kind: 'code', text: codeText, language }
+        : { kind: 'code', text: codeText };
+    }
+
+    if (await child.hasPowerup(BuiltInPowerupCodes.Code)) {
+      const rawCode = await this.extractText(richText);
+      if (rawCode.trim()) {
+        let language: string | undefined;
+        try {
+          if (typeof child.getPowerupProperty === 'function') {
+            const prop = await child.getPowerupProperty(BuiltInPowerupCodes.Code, 'Language');
+            if (typeof prop === 'string' && prop.trim()) language = prop.trim();
+          }
+        } catch {
+          // Optional language lookup.
+        }
+        return language
+          ? { kind: 'code', text: rawCode, language }
+          : { kind: 'code', text: rawCode };
+      }
+    }
+
+    const rendered = await this.renderRichTextForCardMarkdown(richText);
+    if (!rendered.trim()) return { kind: 'empty' };
+    return { kind: 'text', text: rendered };
+  }
+
+  async queryCardMarkdown(params: QueryCardMarkdownParams): Promise<QueryCardMarkdownResult> {
+    const root = await this.plugin.rem.findOne(params.cardRemId);
+    if (!root) {
+      throw new CliFailure(
+        'not_found',
+        'rem_not_found',
+        `Card root not found: ${params.cardRemId}`
+      );
+    }
+    const [cards, children, parent, kbId] = await Promise.all([
+      root.getCards(),
+      root.getChildrenRem(),
+      root.getParentRem(),
+      this.getCurrentKnowledgeBaseId(),
+    ]);
+    if (cards.length === 0) {
+      throw new CliFailure(
+        'conflict',
+        'not_a_card',
+        `Rem ${params.cardRemId} does not generate a native card`
+      );
+    }
+
+    const cardId = cards.map((card) => card._id).sort()[0];
+    const parentId = parent?._id;
+    const parentTitle = parent
+      ? (await this.extractText(parent.text)).trim() || undefined
+      : undefined;
+
+    let sources: PluginRem[];
+    try {
+      sources = (await root.getSources()) ?? [];
+    } catch {
+      sources = [];
+    }
+    const sourceUrl = await this.extractSourceUrl(sources);
+
+    let tagIds: string[];
+    try {
+      const tagRems = (await root.getTagRems()) ?? [];
+      tagIds = [...new Set(tagRems.map((tag) => tag._id).filter(Boolean))];
+    } catch {
+      tagIds = [];
+    }
+
+    const { managedRems } = await this.partitionCardChildren(children);
+    const question = (await this.renderRichTextForCardMarkdown(root.text)).trim();
+    const answers: ParsedCardAnswerItem[] = [];
+    for (const child of managedRems) {
+      answers.push(await this.richTextToCardAnswerItem(child));
+    }
+
+    const frontmatter: CardFrontmatter = {};
+    if (kbId) frontmatter.kb_id = kbId;
+    frontmatter.rem_id = root._id;
+    frontmatter.card_id = cardId;
+    if (parentId) frontmatter.parent_id = parentId;
+    if (parentTitle) frontmatter.parent_title = parentTitle;
+    if (sourceUrl) frontmatter.source_url = sourceUrl;
+    if (tagIds.length > 0) frontmatter.tag_ids = tagIds;
+
+    const markdown = renderCardMarkdown({ frontmatter, question, answers });
+
+    return {
+      remId: root._id,
+      cardId,
+      ...(kbId ? { kbId } : {}),
+      ...(parentId ? { parentId } : {}),
+      ...(parentTitle ? { parentTitle } : {}),
+      ...(sourceUrl ? { sourceUrl } : {}),
+      tagIds,
+      markdown,
+    };
+  }
+
   async replaceCardAnswers(params: ReplaceCardAnswersParams): Promise<ReplaceCardAnswersReceipt> {
     const dryRun = params.dryRun === true;
     if (!dryRun) this.assertWriteEnabled();
 
     let parsed;
     try {
-      parsed = parseReplaceAnswersMarkdown(params.content);
+      parsed = parseCardMarkdown(params.content);
     } catch (error) {
       if (error instanceof CardInputError) {
         throw new CliFailure('usage', 'invalid_card_markdown', error.message);
@@ -5171,39 +5726,8 @@ export class RemAdapter {
     const beforeCardHash = await contentHash(beforeCards);
 
     // Classify direct children into protected (owner callouts, portals, non-card items) vs managed.
-    const protectedIds = new Set<string>();
-    const protectedList: string[] = [];
-    const managedRems: PluginRem[] = [];
-    let afterCallout = false;
-    let leadingProtectedCount = 0;
-    let sawManaged = false;
-
-    for (const child of children) {
-      const [isCallout, isSearchPortal, isCardItem] = await Promise.all([
-        child.hasPowerup(BuiltInPowerupCodes.Callout),
-        child.hasPowerup(BuiltInPowerupCodes.SearchPortal),
-        child.isCardItem(),
-      ]);
-      const isPortal = child.type === RemType.PORTAL || isSearchPortal;
-      if (isCallout || isPortal || !isCardItem) {
-        protectedIds.add(child._id);
-        protectedList.push(child._id);
-        afterCallout = isCallout;
-        if (!sawManaged) leadingProtectedCount += 1;
-        continue;
-      }
-      const visible = (await this.extractText(child.text)).trim();
-      if (afterCallout && visible === '') {
-        protectedIds.add(child._id);
-        protectedList.push(child._id);
-        afterCallout = false;
-        if (!sawManaged) leadingProtectedCount += 1;
-        continue;
-      }
-      afterCallout = false;
-      sawManaged = true;
-      managedRems.push(child);
-    }
+    const { protectedIds, protectedList, managedRems, leadingProtectedCount } =
+      await this.partitionCardChildren(children);
 
     const desiredRichTexts: RichTextInterface[] = [];
     for (const item of parsed.answers) {
@@ -5329,7 +5853,7 @@ export class RemAdapter {
     // 5. Independent post-write verification.
     const afterRoot = await this.plugin.rem.findOne(params.cardId);
     if (!afterRoot || afterRoot._id !== params.cardId) {
-      throw new Error('Card root disappeared after replaceCardAnswers');
+      throw new Error('Card root disappeared after card update');
     }
     const [afterQuestionHash, afterCardsRaw, afterChildren] = await Promise.all([
       contentHash(afterRoot.text),
@@ -5338,23 +5862,21 @@ export class RemAdapter {
     ]);
     const afterCards = afterCardsRaw.map((card) => snapshotCardIdentity(card, afterRoot._id));
     if ((await contentHash(afterCards)) !== beforeCardHash) {
-      throw new Error(
-        'Card identity, scheduling, or review history changed during replace-answers'
-      );
+      throw new Error('Card identity, scheduling, or review history changed during card update');
     }
     if (afterQuestionHash !== desiredQuestionHash) {
-      throw new Error('Card question text hash did not match expected value after replace-answers');
+      throw new Error('Card question text hash did not match expected value after card update');
     }
     const afterChildIds = new Set(afterChildren.map((c) => c._id));
     for (const protectedId of protectedList) {
       if (!afterChildIds.has(protectedId)) {
-        throw new Error(`Protected child ${protectedId} missing after replace-answers`);
+        throw new Error(`Protected child ${protectedId} missing after card update`);
       }
     }
     const afterManaged = afterChildren.filter((c) => !protectedIds.has(c._id));
     if (afterManaged.length !== desiredRichTexts.length) {
       throw new Error(
-        `Expected ${desiredRichTexts.length} managed answers after replace-answers, found ${afterManaged.length}`
+        `Expected ${desiredRichTexts.length} managed answers after card update, found ${afterManaged.length}`
       );
     }
     for (let i = 0; i < afterManaged.length; i++) {

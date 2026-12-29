@@ -75,7 +75,12 @@ describe('command constraints and authorization', () => {
     for (const [path, type, groups] of [
       ['tag query', 'exactly-one-of', [['tagId'], ['remId']]],
       ['tag update', 'exactly-one-of', [['title'], ['parentId'], ['kind']]],
-      ['card update', 'exactly-one-of', [['question'], ['answerRemId', 'answer']]],
+      ['card create', 'exactly-one-of', [['content'], ['file']]],
+      [
+        'card update',
+        'exactly-one-of',
+        [['question'], ['answerRemId', 'answer'], ['content'], ['file']],
+      ],
       ['rem tags update', 'at-least-one-of', [['addTagIds'], ['removeTagIds']]],
     ] as const) {
       expect(commandSpec(commands, path).input.constraints).toEqual([{ type, groups }]);

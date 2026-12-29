@@ -63,7 +63,7 @@ describe('version policy check', () => {
     const result = run();
 
     expect(result.status).toBe(0);
-    expect(result.stdout.trim()).toBe('Version 0.1.49 is valid.');
+    expect(result.stdout.trim()).toBe('Version 0.1.50 is valid.');
     expect(result.stderr).toBe('');
   });
 

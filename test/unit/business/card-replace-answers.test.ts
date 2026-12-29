@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   normalizeRemNoteLinks,
-  parseReplaceAnswersMarkdown,
+  parseCardMarkdown,
   stripYamlFrontmatter,
 } from '../../../src/business/card-markdown.js';
 import { contentHash } from '../../../src/business/content-hash.js';
@@ -38,7 +38,7 @@ describe('card-markdown parser', () => {
       '- [实践](remnote://rem/term-1)',
     ].join('\n');
 
-    const parsed = parseReplaceAnswersMarkdown(md);
+    const parsed = parseCardMarkdown(md);
     expect(parsed.question).toBe('方法论｜有人问怎么走，您怎么讲给他听？');
     expect(parsed.answers).toEqual([
       { kind: 'text', text: 'What' },
@@ -58,7 +58,7 @@ describe('card-markdown parser', () => {
 
   it('parses official RemNote multiline card Markdown', () => {
     const md = '- Question >>>\n  - What\n  - Body\n  -\n  - Why\n  - 1. Reason';
-    const parsed = parseReplaceAnswersMarkdown(md);
+    const parsed = parseCardMarkdown(md);
     expect(parsed.question).toBe('Question');
     expect(parsed.answers).toEqual([
       { kind: 'text', text: 'What' },
@@ -70,8 +70,8 @@ describe('card-markdown parser', () => {
   });
 
   it('rejects empty input and unclosed fenced code blocks', () => {
-    expect(() => parseReplaceAnswersMarkdown('---\nid: 1\n---\n')).toThrow(/must not be empty/);
-    expect(() => parseReplaceAnswersMarkdown('## Why\n```\nunclosed')).toThrow(/Unclosed/);
+    expect(() => parseCardMarkdown('---\nid: 1\n---\n')).toThrow(/must not be empty/);
+    expect(() => parseCardMarkdown('## Why\n```\nunclosed')).toThrow(/Unclosed/);
   });
 });
 

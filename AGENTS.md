@@ -41,9 +41,12 @@ that can forge headers.
 
 `rem alias list|ensure` manages native text aliases without inventing IDs; short
 references are written through existing `rem update` or `card update` content as
-`[[Alias]]`. `rem create` uses official text for Rems and cards. `rem update --content` and
-`rem update-answer` require current raw-text hashes and verify card identity,
-scheduling, and available history. `rem inspect --fields cards,rawCards` reads
+`[[Alias]]`. `rem create` creates generic Rems; `card create|update|query|delete`
+provides the four-command review-card CRUD surface for both inline CLI usage and
+local human-readable `.md` files (YAML frontmatter + `# Question` + `## Section` +
+`[label](remnote://rem/<id>)` + `![alt](url)` + verbatim fenced code blocks).
+`rem update --content` and single-field `card update` require current raw-text hashes
+and verify card identity, scheduling, and available history. `rem inspect --fields cards,rawCards` reads
 these facts. Generic low-level `sdk card` inspection remains separate.
 Unknown write outcomes must not be replayed automatically.
 Required proof scopes cannot be narrowed merely to pass.
