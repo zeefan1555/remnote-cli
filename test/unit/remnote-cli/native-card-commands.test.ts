@@ -63,7 +63,9 @@ describe('native Rem card commands', () => {
     expect(result.stdout).toContain('--file <path>');
     expect(result.stdout).toContain('--content <text>');
     expect(result.stdout).toContain('Question >>>');
-    expect(result.stdout).toMatch(/--content '- Question >>>\n\s+- Why\n\s+- Reason/);
+    expect(result.stdout).toMatch(/--content '- Question >>>\n\s+- Summary\n\s+- Key point/);
+    expect(result.stdout).toContain('imposes no card type or section-name');
+    expect(result.stdout).not.toContain('card_type');
     expect(result.stdout).toContain(
       'Use one empty answer bullet (two spaces followed by a hyphen)'
     );

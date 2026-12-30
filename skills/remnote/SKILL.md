@@ -205,8 +205,10 @@ that do not use Markdown heading syntax remain literal text.
 The `card` family exposes exactly four CRUD commands (`card create`, `card update`,
 `card query`, `card delete`). Every command supports both direct inline CLI usage and
 local human-readable `.md` files (`--file <path>` / `--markdown --out <path>`) using
-one Markdown contract: YAML frontmatter, `# Question`, `## Section`,
-`[label](remnote://rem/<id>)`, `![alt](url)`, and verbatim fenced code blocks.
+one content-agnostic Markdown contract: optional YAML frontmatter (preserving any
+custom keys), `# Question`, free-form paragraphs, lists, arbitrary `## Section`
+headings, `[label](remnote://rem/<id>)`, `![alt](url)`, and verbatim fenced code
+blocks. `remnote-cli` imposes no card type or section-name restrictions.
 `card create` also accepts official `- <question> >>>` syntax. `--source-url` adds the
 native Source link. Ordinary `rem create` keeps its existing content handling.
 
@@ -214,11 +216,11 @@ native Source link. Ordinary `rem create` keeps its existing content handling.
 remnote-cli card create --file ./card.md
 remnote-cli card create \\
   --content '- Question >>>
-  - Why
-  - Reason
+  - Summary
+  - Key point
   -
-  - How
-  - Action' \\
+  - Notes
+  - Supporting detail' \\
   --parent-id PARENT_REM_ID \\
   --tag-ids TAG_REM_ID \\
   --kb-id KB_ID

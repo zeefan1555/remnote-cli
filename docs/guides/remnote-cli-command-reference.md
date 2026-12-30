@@ -321,10 +321,12 @@ remnote-cli card create --content <text> [options]
 
 Behavior rules:
 
-- Supports one unified human-readable Markdown contract across all card CRUD commands:
-  optional YAML frontmatter, `# Question`, `## Section` headings (automatically separated
-  by empty answer items), paragraphs, lists, `[label](remnote://rem/<id>)` native links,
-  `![alt](url)` images, and verbatim fenced code blocks.
+- Supports one unified, content-agnostic human-readable Markdown contract across all card
+  CRUD commands: optional YAML frontmatter (known binding keys plus arbitrary custom keys),
+  `# Question`, free-form paragraphs, lists, arbitrary `## Section` headings (separated by
+  empty answer items), `[label](remnote://rem/<id>)` native links, `![alt](url)` images,
+  and verbatim fenced code blocks. `remnote-cli` imposes no card type or section-name
+  restrictions.
 - Also accepts RemNote's official multiline card syntax (`- Question >>>` and two-space
   answer bullets), including multiple cards per `--content` call, blank-line separator
   normalization, literal `<`, `>`, `=`, `::`, `→` protection, and `#`/`##`/`###` headings.
@@ -348,13 +350,13 @@ remnote-cli card create --file ./card.md
 
 remnote-cli card create \\
   --content '- Question >>>
-  - Why
-  - Reason
+  - Summary
+  - Key point
   -
-  - How
-  - Action' \\
+  - Notes
+  - Supporting detail' \\
   --parent-id <parent-rem-id> \\
-  --tag-ids <home-topic-id> <term-topic-id> \\
+  --tag-ids <tag-rem-id-1> <tag-rem-id-2> \\
   --kb-id <kb-id>
 ```
 
@@ -414,8 +416,9 @@ Default mode returns Rem text, card facts, raw card facts, parent, children, typ
 card-structure fields (`--descendants` defaults to `1`). `--markdown` (or `--out <path>`,
 which implies `--markdown`) accepts exactly one `<card-rem-id>`, skips protected owner
 callouts, portals, and non-card children, resolves native references to
-`[label](remnote://rem/<id>)`, renders images and verbatim fenced code blocks, and writes
-atomically when `--out <path>` is provided.
+`[label](remnote://rem/<id>)`, renders sections, consecutive standalone link runs, images,
+and verbatim fenced code blocks structurally without assuming fixed section names, and
+writes atomically when `--out <path>` is provided.
 
 ## rem search
 

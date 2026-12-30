@@ -21,6 +21,9 @@ import type { CreateCardResult, QueryCardMarkdownResult } from '../../business/r
 const createHelpText = `
 Supports both human-readable card Markdown (--file <path> or --content) and
 RemNote's official card text syntax (- Question >>> / two-space answer bullets).
+remnote-cli is content-agnostic and imposes no card type or section-name
+restrictions: write free-form paragraphs, lists, arbitrary ## headings,
+[label](remnote://rem/<id>) links, ![alt](url) images, or fenced code blocks.
 
 Human-readable .md example:
 
@@ -33,11 +36,11 @@ tag_ids:
 
 # Question
 
-## What
+## Summary
 
-Concise answer with [concept](remnote://rem/<TARGET_REM_ID>).
+Concise answer with [reference](remnote://rem/<TARGET_REM_ID>).
 
-## Why
+## Notes
 
 1. First point
 2. Second point
@@ -55,11 +58,11 @@ Official card text example:
 
 remnote-cli card create \\
   --content '- Question >>>
-  - Why
-  - Reason
+  - Summary
+  - Key point
   -
-  - How
-  - Action' \\
+  - Notes
+  - Supporting detail' \\
   --parent-id <PARENT_REM_ID>
 
 Use one empty answer bullet (two spaces followed by a hyphen) between answer
