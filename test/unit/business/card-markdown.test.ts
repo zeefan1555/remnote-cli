@@ -213,33 +213,115 @@ describe('card-markdown frontmatter & round-trip', () => {
     ]);
   });
 
-  it('renders pure single-reference lines under ## 术语 as list items and round-trips identically', () => {
+  it('renders consecutive standalone RemNote links as list items under any heading while keeping single links plain', () => {
     const doc = {
       frontmatter: {},
-      question: '概念｜示例',
+      question: 'Generic link structure',
       answers: [
-        { kind: 'text' as const, text: 'What' },
-        { kind: 'text' as const, text: '[实践](remnote://rem/term-1)' },
+        { kind: 'text' as const, text: 'Overview' },
+        { kind: 'text' as const, text: '[Alpha](remnote://rem/rem-1)' },
         { kind: 'empty' as const },
-        { kind: 'text' as const, text: '术语' },
-        { kind: 'text' as const, text: '[实践](remnote://rem/term-1)' },
-        { kind: 'text' as const, text: '[认识](remnote://rem/term-2)' },
-        { kind: 'text' as const, text: '补充说明：[实践](remnote://rem/term-1)' },
+        { kind: 'text' as const, text: 'Related Links' },
+        { kind: 'text' as const, text: '[Alpha](remnote://rem/rem-1)' },
+        { kind: 'text' as const, text: '[Beta](remnote://rem/rem-2)' },
+        { kind: 'text' as const, text: 'Note: see [Alpha](remnote://rem/rem-1)' },
         { kind: 'empty' as const },
-        { kind: 'text' as const, text: '附录' },
-        { kind: 'text' as const, text: '[实践](remnote://rem/term-1)' },
+        { kind: 'text' as const, text: '参考资料' },
+        { kind: 'text' as const, text: '[Gamma](remnote://rem/rem-3)' },
       ],
     };
 
     const rendered = renderCardMarkdown(doc);
-    expect(rendered).toContain('## What\n\n[实践](remnote://rem/term-1)');
+    expect(rendered).toContain('## Overview\n\n[Alpha](remnote://rem/rem-1)');
     expect(rendered).toContain(
-      '## 术语\n\n- [实践](remnote://rem/term-1)\n- [认识](remnote://rem/term-2)\n补充说明：[实践](remnote://rem/term-1)'
+      '## Related Links\n\n- [Alpha](remnote://rem/rem-1)\n- [Beta](remnote://rem/rem-2)\nNote: see [Alpha](remnote://rem/rem-1)'
     );
-    expect(rendered).toContain('## 附录\n\n[实践](remnote://rem/term-1)');
+    expect(rendered).toContain('## 参考资料\n\n[Gamma](remnote://rem/rem-3)');
 
     const reparsed = parseCardMarkdown(rendered);
     expect(reparsed.answers).toEqual(doc.answers);
+  });
+
+  it('parses, renders, and round-trips completely free-form cards without sections or fixed vocabulary', () => {
+    const plainDoc = {
+      frontmatter: {
+        rem_id: 'free-1',
+        custom_workflow: 'spaced-review',
+        custom_tags: ['alpha', 'beta'],
+      },
+      question: 'Why does TCP use a three-way handshake?',
+      answers: [
+        { kind: 'text' as const, text: 'Synchronize sequence numbers' },
+        {
+          kind: 'text' as const,
+          text: 'Both peers confirm send and receive readiness before transmitting data.',
+        },
+        { kind: 'text' as const, text: '[SYN](remnote://rem/rem-syn)' },
+        { kind: 'text' as const, text: '[ACK](remnote://rem/rem-ack)' },
+      ],
+    };
+
+    const renderedPlain = renderCardMarkdown(plainDoc);
+    // Without section separators, even a short first line is kept as plain text (not promoted to ##).
+    expect(renderedPlain).not.toContain('## Synchronize sequence numbers');
+    expect(renderedPlain).toContain(
+      '# Why does TCP use a three-way handshake?\n\nSynchronize sequence numbers\nBoth peers confirm send and receive readiness before transmitting data.\n- [SYN](remnote://rem/rem-syn)\n- [ACK](remnote://rem/rem-ack)\n'
+    );
+
+    const reparsedPlain = parseCardMarkdown(renderedPlain);
+    expect(reparsedPlain.frontmatter).toEqual(plainDoc.frontmatter);
+    expect(reparsedPlain.question).toBe(plainDoc.question);
+    expect(reparsedPlain.answers).toEqual(plainDoc.answers);
+
+    // Arbitrary custom section headings (e.g. ## 核心思路 / ## 代码片段) round-trip cleanly.
+    const customSectionRaw = [
+      '---',
+      'parent_id: p-custom',
+      'author: bob',
+      'card_type: user-defined-only',
+      '---',
+      '',
+      '# 如何实现防抖函数？',
+      '',
+      '## 核心思路',
+      '',
+      '每次触发重置定时器，只在静默窗口结束后执行一次。',
+      '',
+      '## 代码片段',
+      '',
+      '```ts',
+      'export function debounce(fn: () => void, ms: number) {',
+      '  let timer: ReturnType<typeof setTimeout> | undefined;',
+      '  return () => {',
+      '    clearTimeout(timer);',
+      '    timer = setTimeout(fn, ms);',
+      '  };',
+      '}',
+      '```',
+      '',
+      '## 延伸阅读',
+      '',
+      '- [节流](remnote://rem/rem-throttle)',
+      '- [事件循环](remnote://rem/rem-loop)',
+      '',
+    ].join('\n');
+
+    const parsedCustom = parseCardMarkdown(customSectionRaw);
+    expect(parsedCustom.frontmatter).toEqual({
+      parent_id: 'p-custom',
+      author: 'bob',
+      card_type: 'user-defined-only',
+    });
+
+    const renderedCustom = renderCardMarkdown({
+      frontmatter: parsedCustom.frontmatter,
+      question: parsedCustom.question!,
+      answers: parsedCustom.answers,
+    });
+    expect(renderedCustom).toBe(customSectionRaw);
+    // Unknown keys (including user-supplied card_type) are preserved after known keys in original order.
+    expect(renderedCustom.indexOf('parent_id:')).toBeLessThan(renderedCustom.indexOf('author:'));
+    expect(renderedCustom.indexOf('author:')).toBeLessThan(renderedCustom.indexOf('card_type:'));
   });
 
   it('detects and parses leading two-space official answer-only Markdown without stripping indentation', () => {

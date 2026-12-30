@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From release 0.1.30 onward, versions follow the project's
 [step-based version policy](docs/guides/versioning.md).
 
+## [0.1.51] - 2026-12-30
+
+### Changed
+
+- Make `remnote-cli` card Markdown parsing, rendering, frontmatter handling, and CLI
+  help/documentation completely content-agnostic and workflow-agnostic:
+  - Remove `card_type` from `CardFrontmatter` and `KNOWN_FRONTMATTER_KEYS` while
+    continuing to preserve arbitrary user-supplied custom frontmatter keys.
+  - Remove hardcoded section-heading and workflow vocabularies from
+    `renderCardMarkdown`, using purely structural heading detection and rendering
+    2+ consecutive standalone `[label](remnote://rem/<id>)` lines as Markdown list
+    items regardless of section name.
+  - Replace workflow-specific examples in `card create --help`, the CLI command
+    reference, and `skills/remnote/SKILL.md` with generic content-neutral examples.
+
 ## [0.1.50] - 2026-12-29
 
 ### Changed

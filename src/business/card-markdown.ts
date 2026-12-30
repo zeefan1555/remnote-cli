@@ -9,7 +9,6 @@ export interface CardFrontmatter {
   card_id?: string;
   parent_id?: string;
   parent_title?: string;
-  card_type?: string;
   source_url?: string;
   tag_ids?: string[];
   tags?: string[];
@@ -40,28 +39,12 @@ const KNOWN_FRONTMATTER_KEYS = [
   'card_id',
   'parent_id',
   'parent_title',
-  'card_type',
   'source_url',
   'tag_ids',
   'tags',
 ] as const;
 
 const LIST_FRONTMATTER_KEYS = new Set<string>(['tag_ids', 'tags']);
-
-const KNOWN_SECTION_HEADINGS = new Set<string>([
-  'What',
-  'Why',
-  'How',
-  '来源',
-  '术语',
-  '定义',
-  '边界',
-  'G｜目标',
-  'R｜结果',
-  'A｜分析',
-  'I｜洞察',
-  '附录',
-]);
 
 const REMNOTE_LINK_RE = /\[([^\]]+)\]\(remnote:\/\/rem\/([A-Za-z0-9_-]+)\)/g;
 const SINGLE_REMNOTE_LINK_RE = /^\[[^\]]+\]\(remnote:\/\/rem\/[A-Za-z0-9_-]+\)$/;
@@ -440,19 +423,18 @@ export function parseCardMarkdown(raw: string): ParsedCardDocument {
   return parseHumanCardMarkdown(trimmedBody, frontmatter);
 }
 
-function isKnownSectionHeading(text: string): boolean {
-  return (
-    KNOWN_SECTION_HEADINGS.has(text) || /^(?:G|R|A|I)｜.+/.test(text) || /^附录[·：:].+/.test(text)
-  );
-}
-
 function looksLikeSectionHeading(text: string): boolean {
   if (!text || text.includes('\n') || text.length > 48) return false;
-  if (isKnownSectionHeading(text)) return true;
   if (/^\d+\.\s/.test(text) || /^!\[/.test(text) || /^[-*]\s/.test(text)) return false;
   if (text.includes('](')) return false;
   if (/[。.!！?？;；:：]$/.test(text)) return false;
   return true;
+}
+
+function isStandaloneRemNoteLinkItem(item: ParsedCardAnswerItem | undefined): boolean {
+  return (
+    item !== undefined && item.kind === 'text' && SINGLE_REMNOTE_LINK_RE.test(item.text.trim())
+  );
 }
 
 function codeFenceFor(text: string): string {
@@ -500,13 +482,11 @@ export function renderCardMarkdown(doc: {
   const hasSectionSeparators = normalized.some((item) => item.kind === 'empty');
   let prevKind: 'question' | 'heading' | 'text' | 'code' = 'question';
   let sawSeparator = false;
-  let currentSection: string | undefined;
 
   for (let i = 0; i < normalized.length; i += 1) {
     const item = normalized[i];
     if (item.kind === 'empty') {
       sawSeparator = true;
-      currentSection = undefined;
       continue;
     }
 
@@ -526,15 +506,13 @@ export function renderCardMarkdown(doc: {
     const hasFollowingContent = next !== undefined && next.kind !== 'empty';
     const isHeading =
       hasFollowingContent &&
-      (isKnownSectionHeading(trimmed) ||
-        (sawSeparator && looksLikeSectionHeading(trimmed)) ||
-        (i === 0 && hasSectionSeparators && looksLikeSectionHeading(trimmed)));
+      (sawSeparator || (i === 0 && hasSectionSeparators)) &&
+      looksLikeSectionHeading(trimmed);
 
     if (isHeading) {
       out.push('');
       out.push(`## ${trimmed}`);
       prevKind = 'heading';
-      currentSection = trimmed;
       sawSeparator = false;
       continue;
     }
@@ -542,7 +520,11 @@ export function renderCardMarkdown(doc: {
     if (prevKind === 'question' || prevKind === 'heading' || prevKind === 'code' || sawSeparator) {
       out.push('');
     }
-    if (currentSection === '术语' && SINGLE_REMNOTE_LINK_RE.test(trimmed)) {
+    const isConsecutiveStandaloneLink =
+      SINGLE_REMNOTE_LINK_RE.test(trimmed) &&
+      (isStandaloneRemNoteLinkItem(normalized[i - 1]) ||
+        isStandaloneRemNoteLinkItem(normalized[i + 1]));
+    if (isConsecutiveStandaloneLink) {
       out.push(`- ${trimmed}`);
     } else {
       out.push(item.text);
