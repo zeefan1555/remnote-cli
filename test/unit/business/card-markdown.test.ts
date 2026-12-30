@@ -553,4 +553,41 @@ describe('RemAdapter human-readable createCard and queryCardMarkdown', () => {
       ' {{cloze}} ;; #tag first answer',
     ]);
   });
+
+  it('keeps card-markdown.ts content-agnostic without upper-layer card workflow vocabulary', async () => {
+    const sourcePath = join(process.cwd(), 'src/business/card-markdown.ts');
+    const source = await readFile(sourcePath, 'utf8');
+    const forbidden = [
+      /\bcard_type\b/,
+      /\bKNOWN_SECTION/,
+      /\b(?:What|Why|How|GRAI)\b/,
+      /术语/,
+      /附录/,
+      /记忆术/,
+      /情绪锚点/,
+    ];
+    for (const pattern of forbidden) {
+      expect(source).not.toMatch(pattern);
+    }
+
+    const arbitrary = [
+      '# Arbitrary custom card',
+      '',
+      '## Hypothesis',
+      '',
+      'Keep CLI schema independent of card methodologies.',
+      '',
+      '## Evidence',
+      '',
+      'Any heading name round-trips verbatim.',
+    ].join('\n');
+    const parsed = parseCardMarkdown(arbitrary);
+    expect(parsed.answers).toEqual([
+      { kind: 'text', text: 'Hypothesis' },
+      { kind: 'text', text: 'Keep CLI schema independent of card methodologies.' },
+      { kind: 'empty' },
+      { kind: 'text', text: 'Evidence' },
+      { kind: 'text', text: 'Any heading name round-trips verbatim.' },
+    ]);
+  });
 });
